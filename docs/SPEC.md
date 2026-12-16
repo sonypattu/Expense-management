@@ -1,6 +1,6 @@
 # Expense Management — Product & Technical Spec (v1 MVP)
 
-Status: Draft for review
+Status: Approved for v1 build (decisions recorded in section 12)
 Owner: Sunitha Veeramachaneni
 
 ## 1. Goal
@@ -21,7 +21,8 @@ their money goes. v1 is a conventional web app; v2 makes it AI-first (section 10
 
 ### Out of scope (v1)
 - Multiple currencies (INR only), shared/family accounts, bank API sync (Account Aggregator),
-  mobile apps, recurring transactions, receipts/attachments, password reset by email.
+  mobile apps, recurring transactions, receipts/attachments.
+- Forgot / reset password by email — moved to v2.
 
 ## 3. User stories
 
@@ -169,8 +170,8 @@ Expense-management/
   .github/workflows/ci.yml
 ```
 
-Deployment target (decide later): Render / Railway / AWS (ECS or App Runner) with managed
-PostgreSQL. CI builds Docker images; deploy step added once the host is chosen.
+Deployment target: Render (or Railway) with its managed PostgreSQL for v1. Both deploy
+the Docker images from this repo, so switching between them later is cheap.
 
 ## 10. v2 — AI-first roadmap (not in MVP)
 
@@ -178,6 +179,7 @@ PostgreSQL. CI builds Docker images; deploy step added once the host is chosen.
 - Natural-language questions over own data ("How much on travel since August?").
 - Real-time budget alerts (WebSocket / push) when spending crosses thresholds.
 - Monthly AI insight summary.
+- Forgot / reset password by email (needs an email provider, e.g. SendGrid or Resend).
 
 The v1 data model already supports these (note text, `source`, `dedupe_hash`, per-month budgets).
 
@@ -193,8 +195,10 @@ The v1 data model already supports these (note text, `source`, `dedupe_hash`, pe
 | M5 | CSV import |
 | M6 | Deployment pipeline + README setup guide |
 
-## 12. Open questions
+## 12. Decisions
 
-1. Deployment host preference (Render/Railway for simplicity vs AWS)?
-2. Angular Material OK for UI, or a different design system?
-3. Should v1 include "forgot password" by email (needs an email provider)?
+| Date | Decision |
+|---|---|
+| 2026-12-16 | Host v1 on Render or Railway (not AWS) |
+| 2026-12-16 | UI library: Angular Material |
+| 2026-12-16 | Forgot password deferred to v2 |
