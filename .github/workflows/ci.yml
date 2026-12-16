@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: expense
+          POSTGRES_PASSWORD: expense
+          POSTGRES_DB: expense
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U expense -d expense"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://expense:expense@localhost:5432/expense
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Migrations (dev path, rollback, prod path) and idempotent seed
+        run: |
+          npm run migrate
+          npm run seed
+          npm run migrate:rollback
+          npm run migrate:prod
+          npm run seed:prod
+          npm run seed
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  docker-smoke:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the full stack
+        run: docker compose up -d --build --wait --wait-timeout 180 db backend frontend || (docker compose logs; exit 1)
+      - name: API health through nginx
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/api/v1/health; then echo; break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8080/api/v1/health | grep -q '"db":"ok"'
+      - name: SPA served and deep links fall back to index.html
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q '<app-root>'
+          curl -fsS http://localhost:8080/transactions | grep -q '<app-root>'
+      - name: Default categories seeded
+        run: |
+          test "$(docker compose exec -T db psql -U expense -d expense -tAc 'select count(*) from categories')" = "17"
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

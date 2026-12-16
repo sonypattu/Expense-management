@@ -163,12 +163,15 @@ with proper HTTP status codes.
 
 ```
 Expense-management/
-  backend/     Node.js 20 + Express + TypeScript, pg + Knex migrations, zod, Jest + Supertest
-  frontend/    Angular 18 (standalone components), Angular Material, ng2-charts
+  backend/     Node.js 22 LTS + Express 5 + TypeScript, pg + Knex migrations, zod, Jest + Supertest
+  frontend/    Angular 22 (standalone, zoneless), Angular Material, charts library chosen in M4; nginx in production
   docs/        SPEC.md and decisions
   docker-compose.yml   postgres + backend + frontend for local dev
   .github/workflows/ci.yml
 ```
+
+In production the frontend's nginx proxies `/api` to the backend, so the browser only talks
+to one origin (first-party auth cookies, no CORS).
 
 Deployment target: Render (or Railway) with its managed PostgreSQL for v1. Both deploy
 the Docker images from this repo, so switching between them later is cheap.
@@ -202,3 +205,5 @@ The v1 data model already supports these (note text, `source`, `dedupe_hash`, pe
 | 2026-12-16 | Host v1 on Render or Railway (not AWS) |
 | 2026-12-16 | UI library: Angular Material |
 | 2026-12-16 | Forgot password deferred to v2 |
+| 2026-12-16 | Node 22 LTS (Node 20 reached end of life in April 2026) and the current Angular (22) instead of 18 |
+| 2026-12-16 | Fonts and icons bundled from npm, not loaded from Google Fonts |
