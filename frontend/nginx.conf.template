@@ -1,0 +1,35 @@
+# Rendered at container start by the nginx image (envsubst of ${API_URL} and ${PORT}).
+server {
+  listen ${PORT};
+  server_name _;
+  root /usr/share/nginx/html;
+
+  # Same-origin API: the browser calls /api/..., nginx forwards to the backend.
+  # Keeps auth cookies first-party and avoids CORS in production.
+  location /api/ {
+    proxy_pass ${API_URL};
+    proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 6m; # CSV import limit is 5 MB
+  }
+
+  # (Cache headers use `expires`, not add_header, so the server-level security
+  # headers below still apply in every location.)
+  # Hashed build assets can be cached for a long time.
+  location ~* \.(?:js|css|woff2?|ttf|ico|svg|png)$ {
+    expires 1y;
+    try_files $uri =404;
+  }
+
+  # Single-page app: unknown paths serve index.html (never cached).
+  location / {
+    expires -1; # Cache-Control: no-cache
+    try_files $uri $uri/ /index.html;
+  }
+
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+  gzip on;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+}
