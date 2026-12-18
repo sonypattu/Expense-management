@@ -1,0 +1,24 @@
+export { Organization } from './organization';
+export { Department } from './department';
+export { User } from './user';
+export { Category } from './category';
+export { Receipt } from './receipt';
+export { Claim } from './claim';
+export { ClaimEvent } from './claim-event';
+export { Budget } from './budget';
+export * from './common';
+
+import { Organization } from './organization';
+import { Department } from './department';
+import { User } from './user';
+import { Category } from './category';
+import { Receipt } from './receipt';
+import { Claim } from './claim';
+import { ClaimEvent } from './claim-event';
+import { Budget } from './budget';
+
+/** All models, for index syncing and tenant-wide cleanup. Later milestones add the rest. */
+export const ALL_MODELS = [Organization, Department, User, Category, Receipt, Claim, ClaimEvent, Budget];
+
+/** Tenant-owned models (every document has orgId). */
+export const TENANT_MODELS = [Department, User, Category, Receipt, Claim, ClaimEvent, Budget];
