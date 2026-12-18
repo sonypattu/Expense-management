@@ -46,7 +46,8 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
 - Configure expense categories and the **policy rules** behind them.
 
 ### For administrators
-- Company sign-up, user invites, departments and roles.
+- Company sign-up, user invites (shareable invitation links), departments, roles and reporting lines.
+- Safeguards: no reporting loops, at least one admin always remains, disabled users are signed out everywhere.
 - Each company's data is fully isolated from every other company's.
 
 ## How a claim flows
@@ -122,8 +123,11 @@ needed in production.
 
 ## Security and compliance
 
-- Passwords hashed with bcrypt. Short-lived access tokens, with refresh tokens that are rotated
-  and stored hashed.
+- Passwords hashed with bcrypt. Short-lived access tokens kept only in memory in the browser.
+  Refresh tokens live in an httpOnly, SameSite=Strict cookie, are stored hashed, and rotate on every
+  use; reusing an old one ends all of that user's sessions (stolen-token detection).
+- Sign-in, sign-up and invitation endpoints are rate-limited; unknown emails and wrong passwords get
+  the same response.
 - Role-based access control, with tenant isolation enforced in one shared data layer.
 - Every input validated. Uploads checked by file content and size, and served only to authorised
   users.
@@ -138,8 +142,8 @@ needed in production.
 | M0 | Product and technical spec | ✅ Done |
 | M1 | Project scaffold: API, web app shell, CI | ✅ Done |
 | M1b | Switch the database layer to MongoDB Atlas; seed a demo company | ✅ Done |
-| M2 | Company sign-up, login, users, departments, roles | ⏳ Next |
-| M3 | Categories, policy engine, claims with receipts | Planned |
+| M2 | Company sign-up, login, users, departments, roles | ✅ Done |
+| M3 | Categories, policy engine, claims with receipts | ⏳ Next |
 | M4 | Approval workflow, audit trail, approvals inbox, notifications | Planned |
 | M5 | Reimbursements, budgets, dashboards and reports | Planned |
 | M6 | Corporate card statement import and matching | Planned |
@@ -191,14 +195,15 @@ npm install
 npm start
 ```
 
-Open http://localhost:4200. The **API: ok** chip at the top right confirms that the web app,
-API and database are connected.
+Open http://localhost:4200 and sign in. The sign-in page has one-click buttons for the demo
+company's finance admin, a manager and an employee, so you can see the app from each role's
+point of view. You can also **create your own company** with *Create a company account*.
 
 ### Demo company
 
 `npm run seed` creates **Acme Technologies (Demo)**, a fictional company with three departments,
 ten expense categories with policies, monthly budgets and about three months of claims in every
-workflow state. All demo users share the password `Demo@12345`. Login arrives in milestone M2.
+workflow state. All demo users share the password `Demo@12345`.
 
 | User | Role | Department |
 |---|---|---|
@@ -233,6 +238,7 @@ Then open http://localhost:8080.
 |---|---|
 | `MONGODB_URI still contains the <db_password> placeholder` | Put the database user's password in `.env` |
 | `Could not connect to MongoDB ... bad auth` | Wrong username or password in `MONGODB_URI` |
+| Sign-in says *Too many attempts* | Wait a minute (sign-in is rate-limited) |
 | `Could not connect to MongoDB ... Server selection timed out` | Add your current IP under Atlas → Network Access (it changes on new Wi-Fi) |
 | Web app shows **API: offline** | The API isn't running; start it in Terminal 1 |
 

@@ -122,7 +122,7 @@ Conventions:
 organizations { _id, name, slug (unique), settings: { currency: 'INR', fiscalYearStartMonth: 4,
                 approvalLevels: 2, autoApproveBelowPaise? }, createdAt }
 
-users        { _id, orgId, email (unique per org, lowercase), passwordHash, name,
+users        { _id, orgId, email (unique across the platform, lowercase), passwordHash, name,
                roles: ['employee'|'manager'|'finance'|'admin'], departmentId, managerId?,
                employeeCode?, status: 'invited'|'active'|'disabled', lastLoginAt }
 
@@ -301,6 +301,9 @@ AI guardrails (apply to every feature):
 | 2026-12-17 | Pivot to a multi-tenant corporate expense & spend management platform (fits the Indian B2B spend management market and the AI roadmap) |
 | 2026-12-17 | MEAN stack: MongoDB Atlas (free tier) replaces PostgreSQL; Atlas Vector Search for RAG in Phase 2 |
 | 2026-12-17 | Receipts stored in MongoDB GridFS for Phase 1 (no extra service); revisit object storage when volume grows |
+| 2026-12-18 | Emails are unique across the platform, so people sign in with just their email (no company code) |
+| 2026-12-18 | Invitations are shareable one-time links shown to the admin; email delivery comes later |
+| 2026-12-18 | Access token in memory only; refresh token in an httpOnly SameSite=Strict cookie, rotated with reuse detection |
 
 ## 14. Open questions
 

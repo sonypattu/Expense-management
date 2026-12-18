@@ -81,6 +81,13 @@ jobs:
         run: |
           curl -fsS http://localhost:8080/ | grep -q '<app-root>'
           curl -fsS http://localhost:8080/approvals | grep -q '<app-root>'
+      - name: Sign in through nginx and call an authenticated endpoint
+        run: |
+          token=$(curl -fsS -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"anita.rao@acme.example","password":"Demo@12345"}' | jq -r .accessToken)
+          test -n "$token" && test "$token" != null
+          curl -fsS http://localhost:8080/api/v1/me -H "Authorization: Bearer $token" | jq -e '.org.isDemo == true'
+          curl -fsS http://localhost:8080/api/v1/users -H "Authorization: Bearer $token" | jq -e '.items | length == 8'
       - name: Demo company seeded
         run: |
           claims=$(docker compose exec -T db mongosh expense --quiet --eval 'db.claims.countDocuments()')
