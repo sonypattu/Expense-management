@@ -17,7 +17,7 @@
     "seed:prod": "node dist/src/scripts/seed-demo.js",
     "seed:reset": "tsx src/scripts/seed-demo.ts --reset",
     "db:indexes": "tsx src/scripts/sync-indexes.ts",
-    "test:integration": "jest --selectProjects integration"
+    "test:integration": "node --import tsx --test --test-concurrency=1 test/integration/seed.int.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

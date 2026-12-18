@@ -42,8 +42,10 @@ jobs:
           npm run seed:prod
           npm run seed:reset
           npm run db:indexes
-      - name: Unit and MongoDB integration tests
+      - name: Unit tests
         run: npm test
+      - name: MongoDB integration tests
+        run: npm run test:integration
 
   frontend:
     runs-on: ubuntu-latest

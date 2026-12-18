@@ -215,7 +215,8 @@ workflow state. All demo users share the password `Demo@12345`. Login arrives in
 
 | Where | Command | What it does |
 |---|---|---|
-| backend | `npm test` | Unit tests; MongoDB integration tests too when `MONGODB_URI_TEST` is set |
+| backend | `npm test` | Unit tests |
+| backend | `npm run test:integration` | Tests against a real MongoDB (set `MONGODB_URI_TEST`, e.g. `mongodb://localhost:27017`) |
 | backend | `npm run lint` / `npm run typecheck` | ESLint / TypeScript checks |
 | backend | `npm run seed` / `npm run seed:reset` | Create / recreate the demo company |
 | backend | `npm run db:indexes` | Sync database indexes with the schemas |
