@@ -17,16 +17,23 @@ const userSchema = new Schema(
     employeeCode: { type: String, trim: true },
     status: { type: String, enum: ['invited', 'active', 'disabled'], default: 'invited' },
     lastLoginAt: Date,
+    // invitations: only the SHA-256 hash of the invite token is stored
+    inviteTokenHash: { type: String, select: false },
+    inviteExpiresAt: Date,
   },
   { timestamps: true },
 );
-userSchema.index({ orgId: 1, email: 1 }, { unique: true });
+// Emails are unique across the platform, so people sign in with just their email.
+userSchema.index({ email: 1 }, { unique: true });
+userSchema.index({ orgId: 1, status: 1 });
 userSchema.index({ orgId: 1, managerId: 1 });
 
 // Never leak the password hash in API responses.
 userSchema.set('toJSON', {
   transform: (_doc, ret: Record<string, unknown>) => {
     delete ret.passwordHash;
+    delete ret.inviteTokenHash;
+    delete ret.__v;
     return ret;
   },
 });

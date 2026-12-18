@@ -6,6 +6,7 @@ export { Receipt } from './receipt';
 export { Claim } from './claim';
 export { ClaimEvent } from './claim-event';
 export { Budget } from './budget';
+export { RefreshToken } from './refresh-token';
 export * from './common';
 
 import { Organization } from './organization';
@@ -16,9 +17,10 @@ import { Receipt } from './receipt';
 import { Claim } from './claim';
 import { ClaimEvent } from './claim-event';
 import { Budget } from './budget';
+import { RefreshToken } from './refresh-token';
 
 /** All models, for index syncing and tenant-wide cleanup. Later milestones add the rest. */
-export const ALL_MODELS = [Organization, Department, User, Category, Receipt, Claim, ClaimEvent, Budget];
+export const ALL_MODELS = [Organization, Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken];
 
 /** Tenant-owned models (every document has orgId). */
-export const TENANT_MODELS = [Department, User, Category, Receipt, Claim, ClaimEvent, Budget];
+export const TENANT_MODELS = [Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken];

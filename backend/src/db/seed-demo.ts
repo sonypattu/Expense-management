@@ -14,7 +14,8 @@ import {
   type ClaimStatus,
   type Role,
 } from '../models';
-import { evaluateClaim, hasHardViolation, type CategoryForPolicy, type HistoryItem } from '../modules/policy/evaluate';
+import { evaluateClaim, hasHardViolation, type CategoryForPolicy, type HistoryItem, type PolicyRules } from '../modules/policy/evaluate';
+import { DEFAULT_CATEGORIES } from '../modules/categories/defaults';
 
 /**
  * Seeds a fictional demo company, "Acme Technologies (Demo)", so every screen and AI feature
@@ -82,44 +83,28 @@ interface CategorySeed {
   name: string;
   icon: string;
   glCode: string;
-  policy: Record<string, number | boolean>;
+  policy: PolicyRules;
   /** typical amount range in rupees, and how often employees in each department use it */
   range: [number, number];
   weight: Partial<Record<DeptCode, number>>;
   merchants: string[];
 }
 
-const CATEGORIES: CategorySeed[] = [
-  { code: 'MEALS', name: 'Meals', icon: 'restaurant', glCode: '6101', range: [250, 1400], weight: { ENG: 5, SAL: 6, FIN: 4 },
-    policy: { maxPerItemPaise: rupees(1500), maxPerDayPaise: rupees(2000), receiptRequiredAbovePaise: rupees(500), maxAgeDays: 60 },
-    merchants: ['Spice Route Kitchen', 'Green Leaf Cafe', 'Biryani House', 'Udupi Tiffins', 'The Daily Grind'] },
-  { code: 'CAB', name: 'Local cab and auto', icon: 'local_taxi', glCode: '6102', range: [120, 900], weight: { ENG: 4, SAL: 7, FIN: 2 },
-    policy: { maxPerItemPaise: rupees(1500), receiptRequiredAbovePaise: rupees(500), maxAgeDays: 60 },
-    merchants: ['CityRide Cabs', 'MetroGo Rides', 'QuickAuto'] },
-  { code: 'FLIGHT', name: 'Flights', icon: 'flight', glCode: '6103', range: [3500, 9500], weight: { ENG: 1, SAL: 3 },
-    policy: { receiptRequiredAbovePaise: 0, requiresProject: true, maxAgeDays: 90 },
-    merchants: ['SkyLine Airways', 'BlueJet Air', 'IndiFly'] },
-  { code: 'HOTEL', name: 'Hotel stay', icon: 'hotel', glCode: '6104', range: [2800, 6500], weight: { ENG: 1, SAL: 3 },
-    policy: { maxPerItemPaise: rupees(6000), receiptRequiredAbovePaise: 0, maxAgeDays: 90 },
-    merchants: ['Residency Comforts', 'Lakeview Suites', 'Business Inn'] },
-  { code: 'MOBILE', name: 'Mobile and internet', icon: 'smartphone', glCode: '6105', range: [399, 999], weight: { ENG: 2, SAL: 2, FIN: 2 },
-    policy: { maxPerMonthPaise: rupees(1000), receiptRequiredAbovePaise: 0, maxAgeDays: 60 },
-    merchants: ['Telecom Postpaid', 'FibreNet Broadband'] },
-  { code: 'SUPPLIES', name: 'Office supplies', icon: 'inventory_2', glCode: '6201', range: [150, 2800], weight: { ENG: 2, SAL: 1, FIN: 2 },
-    policy: { maxPerItemPaise: rupees(3000), receiptRequiredAbovePaise: rupees(500), maxAgeDays: 60 },
-    merchants: ['Stationery World', 'TechKart Accessories', 'Office Depot India'] },
-  { code: 'CLIENT', name: 'Client entertainment', icon: 'groups', glCode: '6301', range: [1500, 5500], weight: { SAL: 3 },
-    policy: { maxPerItemPaise: rupees(5000), receiptRequiredAbovePaise: 0, requiresProject: true, maxAgeDays: 60 },
-    merchants: ['The Grand Pavilion', 'Coastal Kitchen', 'Rooftop Grill'] },
-  { code: 'TRAINING', name: 'Training and courses', icon: 'school', glCode: '6401', range: [1999, 12000], weight: { ENG: 1, FIN: 1 },
-    policy: { maxPerItemPaise: rupees(15000), receiptRequiredAbovePaise: 0, maxAgeDays: 90 },
-    merchants: ['LearnPro Online', 'CloudSkills Academy', 'Finance Institute'] },
-  { code: 'FUEL', name: 'Fuel', icon: 'local_gas_station', glCode: '6106', range: [500, 2500], weight: { SAL: 3, ENG: 1 },
-    policy: { maxPerMonthPaise: rupees(4000), receiptRequiredAbovePaise: rupees(500), maxAgeDays: 60 },
-    merchants: ['Highway Fuels', 'City Petro'] },
-  { code: 'ALCOHOL', name: 'Alcohol', icon: 'no_drinks', glCode: '6999', range: [0, 0], weight: {},
-    policy: { blocked: true }, merchants: [] },
-];
+/** Demo-only details per category: typical amounts, which departments use it, merchants. */
+const CATEGORY_EXTRAS: Record<string, { range: [number, number]; weight: Partial<Record<DeptCode, number>>; merchants: string[] }> = {
+  MEALS: { range: [250, 1400], weight: { ENG: 5, SAL: 6, FIN: 4 }, merchants: ['Spice Route Kitchen', 'Green Leaf Cafe', 'Biryani House', 'Udupi Tiffins', 'The Daily Grind'] },
+  CAB: { range: [120, 900], weight: { ENG: 4, SAL: 7, FIN: 2 }, merchants: ['CityRide Cabs', 'MetroGo Rides', 'QuickAuto'] },
+  FLIGHT: { range: [3500, 9500], weight: { ENG: 1, SAL: 3 }, merchants: ['SkyLine Airways', 'BlueJet Air', 'IndiFly'] },
+  HOTEL: { range: [2800, 6500], weight: { ENG: 1, SAL: 3 }, merchants: ['Residency Comforts', 'Lakeview Suites', 'Business Inn'] },
+  MOBILE: { range: [399, 999], weight: { ENG: 2, SAL: 2, FIN: 2 }, merchants: ['Telecom Postpaid', 'FibreNet Broadband'] },
+  SUPPLIES: { range: [150, 2800], weight: { ENG: 2, SAL: 1, FIN: 2 }, merchants: ['Stationery World', 'TechKart Accessories', 'Office Depot India'] },
+  CLIENT: { range: [1500, 5500], weight: { SAL: 3 }, merchants: ['The Grand Pavilion', 'Coastal Kitchen', 'Rooftop Grill'] },
+  TRAINING: { range: [1999, 12000], weight: { ENG: 1, FIN: 1 }, merchants: ['LearnPro Online', 'CloudSkills Academy', 'Finance Institute'] },
+  FUEL: { range: [500, 2500], weight: { SAL: 3, ENG: 1 }, merchants: ['Highway Fuels', 'City Petro'] },
+  ALCOHOL: { range: [0, 0], weight: {}, merchants: [] },
+};
+
+const CATEGORIES: CategorySeed[] = DEFAULT_CATEGORIES.map((c) => ({ ...c, ...CATEGORY_EXTRAS[c.code] }));
 
 const PROJECTS = ['ACME-BLR-01', 'ACME-HYD-02', 'ACME-MUM-03'];
 
