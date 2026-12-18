@@ -13,5 +13,5 @@
     "sourceMap": true,
     "types": ["node", "jest"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "knexfile.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }

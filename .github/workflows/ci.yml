@@ -16,18 +16,15 @@ jobs:
       run:
         working-directory: backend
     services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: expense
-          POSTGRES_PASSWORD: expense
-          POSTGRES_DB: expense
-        ports: ["5432:5432"]
+      mongodb:
+        image: mongo:8
+        ports: ["27017:27017"]
         options: >-
-          --health-cmd "pg_isready -U expense -d expense"
-          --health-interval 3s --health-timeout 3s --health-retries 20
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
+          --health-interval 3s --health-timeout 5s --health-retries 30
     env:
-      DATABASE_URL: postgres://expense:expense@localhost:5432/expense
+      MONGODB_URI: mongodb://localhost:27017/expense_ci
+      MONGODB_URI_TEST: mongodb://localhost:27017
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,16 +35,15 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - name: Unit and MongoDB integration tests
+        run: npm test
       - run: npm run build
-      - name: Migrations (dev path, rollback, prod path) and idempotent seed
+      - name: Seed demo data (dev and prod entry points), then sync indexes
         run: |
-          npm run migrate
           npm run seed
-          npm run migrate:rollback
-          npm run migrate:prod
           npm run seed:prod
-          npm run seed
+          npm run seed:reset
+          npm run db:indexes
 
   frontend:
     runs-on: ubuntu-latest
@@ -82,10 +78,12 @@ jobs:
       - name: SPA served and deep links fall back to index.html
         run: |
           curl -fsS http://localhost:8080/ | grep -q '<app-root>'
-          curl -fsS http://localhost:8080/transactions | grep -q '<app-root>'
-      - name: Default categories seeded
+          curl -fsS http://localhost:8080/approvals | grep -q '<app-root>'
+      - name: Demo company seeded
         run: |
-          test "$(docker compose exec -T db psql -U expense -d expense -tAc 'select count(*) from categories')" = "17"
+          claims=$(docker compose exec -T db mongosh expense --quiet --eval 'db.claims.countDocuments()')
+          echo "claims: $claims"
+          test "$claims" -gt 40
       - if: failure()
         run: docker compose logs
       - if: always()

@@ -11,10 +11,12 @@ import { HealthService, type ApiStatus } from '../core/health.service';
 
 export const NAV_ITEMS = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
-  { path: '/transactions', label: 'Transactions', icon: 'receipt_long' },
+  { path: '/claims', label: 'My claims', icon: 'receipt_long' },
+  { path: '/approvals', label: 'Approvals', icon: 'fact_check' },
+  { path: '/reimbursements', label: 'Reimbursements', icon: 'payments' },
   { path: '/budgets', label: 'Budgets', icon: 'savings' },
-  { path: '/categories', label: 'Categories', icon: 'category' },
-  { path: '/import', label: 'Import', icon: 'upload_file' },
+  { path: '/reports', label: 'Reports', icon: 'bar_chart' },
+  { path: '/settings', label: 'Policies and settings', icon: 'tune' },
 ] as const;
 
 @Component({

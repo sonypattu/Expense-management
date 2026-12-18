@@ -1,28 +1,27 @@
-# Local full stack: PostgreSQL + API + web.
+# Optional local full stack: MongoDB + API + web, with the demo company seeded.
 #   docker compose up --build
 #   open http://localhost:8080
+# (Without Docker, run backend and frontend with npm against MongoDB Atlas; see README.)
 services:
   db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: expense
-      POSTGRES_PASSWORD: expense
-      POSTGRES_DB: expense
+    image: mongo:8
     ports:
-      - "5432:5432"
+      - "27017:27017"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mongodata:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U expense -d expense"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 3s
-      timeout: 3s
-      retries: 20
+      timeout: 5s
+      retries: 30
 
   backend:
     build: ./backend
     environment:
-      DATABASE_URL: postgres://expense:expense@db:5432/expense
+      MONGODB_URI: mongodb://db:27017/expense
       CORS_ORIGINS: http://localhost:8080,http://localhost:4200
+    # seed the demo company (skipped if it already exists), then start the API
+    command: ["sh", "-c", "node dist/src/scripts/seed-demo.js && exec node dist/src/server.js"]
     ports:
       - "3000:3000"
     depends_on:
@@ -40,4 +39,4 @@ services:
       - backend
 
 volumes:
-  pgdata:
+  mongodata:
