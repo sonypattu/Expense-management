@@ -12,7 +12,20 @@ async function main() {
     checkDb: pingDb,
     corsOrigins: env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean),
     logLevel: env.LOG_LEVEL,
+    auth: {
+      jwtSecret: env.JWT_SECRET,
+      accessTtlMin: env.ACCESS_TOKEN_TTL_MIN,
+      refreshDays: env.REFRESH_TOKEN_DAYS,
+      inviteTtlDays: env.INVITE_TTL_DAYS,
+      appUrl: env.APP_URL,
+      demoLoginEnabled: env.DEMO_LOGIN_ENABLED,
+      cookieSecure: env.COOKIE_SECURE,
+      rateLimitPerMin: env.AUTH_RATE_LIMIT_PER_MIN,
+    },
   });
+  if (env.NODE_ENV !== 'production' && !process.env.JWT_SECRET) {
+    console.warn('JWT_SECRET is not set; using an insecure development secret. Set it before deploying.');
+  }
 
   const server = app.listen(env.PORT, () => {
     console.log(`API listening on port ${env.PORT}`);

@@ -20,6 +20,10 @@ services:
     environment:
       MONGODB_URI: mongodb://db:27017/expense
       CORS_ORIGINS: http://localhost:8080,http://localhost:4200
+      # Local Docker only. Real deployments must set their own long random JWT_SECRET.
+      JWT_SECRET: local-docker-only-jwt-secret-not-for-production
+      APP_URL: http://localhost:8080
+      DEMO_LOGIN_ENABLED: "true"
     # seed the demo company (skipped if it already exists), then start the API
     command: ["sh", "-c", "node dist/src/scripts/seed-demo.js && exec node dist/src/server.js"]
     ports:

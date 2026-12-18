@@ -1,31 +1,49 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import pino from 'pino';
 import { healthRouter, type DbCheck } from './routes/health';
 import { errorHandler, notFound } from './middleware/errors';
+import { sanitizeBody } from './middleware/validate';
+import { AuthService, type AuthConfig } from './modules/auth/service';
+import { authRouter } from './modules/auth/routes';
+import { usersRouter } from './modules/users/routes';
+import { departmentsRouter } from './modules/departments/routes';
 
 export interface AppDeps {
   checkDb: DbCheck;
   corsOrigins: string[];
   logLevel?: string;
+  /** Omit to build an app with only the health endpoint (unit tests). */
+  auth?: AuthConfig & { cookieSecure: boolean; rateLimitPerMin: number };
 }
 
-export function createApp({ checkDb, corsOrigins, logLevel = 'info' }: AppDeps): Express {
+export function createApp({ checkDb, corsOrigins, logLevel = 'info', auth }: AppDeps): Express {
   const app = express();
-  const logger = pino({ level: logLevel });
+  const logger = pino({
+    level: logLevel,
+    redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+  });
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render/Railway terminate TLS at a proxy
   app.use(helmet());
   app.use(cors({ origin: corsOrigins, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+  app.use(sanitizeBody);
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/v1/health' } }));
 
   const api = express.Router();
   api.use(healthRouter(checkDb));
-  // M2 adds: /auth, /me, /categories, /transactions
+  if (auth) {
+    const service = new AuthService(auth);
+    api.use(authRouter({ service, jwtSecret: auth.jwtSecret, cookieSecure: auth.cookieSecure, rateLimitPerMin: auth.rateLimitPerMin }));
+    api.use(usersRouter(auth.jwtSecret, service));
+    api.use(departmentsRouter(auth.jwtSecret));
+  }
   app.use('/api/v1', api);
 
   app.use(notFound);

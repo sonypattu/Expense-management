@@ -1,34 +1,63 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { withComponentInputBinding } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { authInterceptor } from './core/auth.interceptor';
+import { AuthService } from './core/auth.service';
+import type { Me } from './core/models';
+
+const ANITA: Me = {
+  id: 'u1',
+  name: 'Anita Rao',
+  email: 'anita.rao@acme.example',
+  roles: ['employee', 'finance', 'admin'],
+  department: { id: 'd1', name: 'Finance' },
+  manager: null,
+  org: { id: 'o1', name: 'Acme Technologies (Demo)', slug: 'acme-demo', isDemo: true },
+};
 
 describe('App', () => {
+  let http: HttpTestingController;
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
         provideRouter(routes, withComponentInputBinding()),
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
     }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
   });
 
-  it('renders the shell with navigation and redirects to the dashboard', async () => {
+  it('sends signed-out visitors to sign in, remembering where they were going', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/approvals');
+    await fixture.whenStable();
+    http.expectOne('/api/v1/auth/demo-accounts').flush({ password: 'Demo@12345', accounts: [] });
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/login?returnUrl=%2Fapprovals');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Sign in');
+  });
+
+  it('shows the shell, the menu for the user’s roles and their name when signed in', async () => {
+    TestBed.inject(AuthService).user.set(ANITA);
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl('/');
-    await fixture.whenStable(); // renders the shell, which requests the API status
-    TestBed.inject(HttpTestingController).expectOne('/api/v1/health').flush({ status: 'ok', db: 'ok' });
+    await fixture.whenStable();
+    http.expectOne('/api/v1/health').flush({ status: 'ok', db: 'ok' });
     await fixture.whenStable();
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.brand')?.textContent).toContain('Expense Manager');
-    expect(el.querySelectorAll('a[mat-list-item]').length).toBe(7);
-    expect(el.querySelector('h1')?.textContent).toContain('Dashboard');
+    expect(el.querySelectorAll('a[mat-list-item]').length).toBe(7); // finance + admin see everything
+    expect(el.querySelector('h1')?.textContent).toContain('Anita');
+    expect(el.textContent).toContain('Acme Technologies (Demo)');
     expect(el.textContent).toContain('API: ok');
   });
 });
