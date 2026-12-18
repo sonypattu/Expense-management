@@ -35,8 +35,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - name: Unit and MongoDB integration tests
-        run: npm test
       - run: npm run build
       - name: Seed demo data (dev and prod entry points), then sync indexes
         run: |
@@ -44,6 +42,8 @@ jobs:
           npm run seed:prod
           npm run seed:reset
           npm run db:indexes
+      - name: Unit and MongoDB integration tests
+        run: npm test
 
   frontend:
     runs-on: ubuntu-latest
