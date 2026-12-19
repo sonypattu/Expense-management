@@ -8,9 +8,10 @@ with policy issues already highlighted, and finance teams reimburse, control dep
 see where the company's money goes, with a full audit trail.
 
 > **Status: in active development.** Built so far: company sign-up, secure authentication, users,
-> departments and roles, **expense claims with receipts and live policy checks**, categories and
-> policies, the MongoDB data model, a seeded demo company, Docker setup and CI. Approvals,
-> reimbursements, budgets and all AI features are **designed but not built yet**; they are listed
+> departments and roles, **expense claims with receipts and live policy checks**, the **two-step
+> approval workflow with notifications**, categories and policies, the MongoDB data model, a seeded
+> demo company, Docker setup and CI. Reimbursements, budgets, reports and all AI features are
+> **designed but not built yet**; they are listed
 > under [Planned](#planned) and in the [Roadmap](#roadmap). The full design is in
 > [docs/SPEC.md](docs/SPEC.md).
 
@@ -43,6 +44,27 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
   flagged, with the earlier claim and uploader.
 - **Categories and policies** (finance): per-bill, daily and monthly limits, receipt thresholds,
   bill age, project codes and blocked categories; categories are archived, never deleted.
+
+### Approvals
+- **Approvals inbox** for managers (their team's claims) and a **shared finance queue** for final
+  approval, showing how long each claim has waited and whether any bill is over a policy limit.
+- **Decisions** from the claim page: approve with an optional comment, or return for changes or
+  reject with a required comment. **Bulk approve** several claims at once, with a warning when
+  some have bills over a limit.
+- **Workflow rules**, enforced by the API:
+
+  ```
+   Draft ──► Submitted ──► Manager approved ──► Finance approved
+     ▲            │                │
+     └─ Returned ─┴─── Rejected ◄──┘
+  ```
+
+  Nobody approves their own claim; claims from people without a manager go straight to finance;
+  **four-eyes rule**: whoever approved as manager cannot also give the final approval; policy is
+  re-checked before each approval; if two people decide at once, only one decision counts.
+- **Decided by me**: every claim the approver has acted on, with their decision and comment.
+- **Notifications**: a bell with an unread count tells approvers when claims arrive and employees
+  when their claim is approved, returned or rejected; the Approvals menu shows how many are waiting.
 
 ### Companies, users and roles
 - **Company sign-up**: anyone can create a company account and becomes its first admin.
@@ -106,18 +128,7 @@ being typed, on submit, and later at each approval and from AI tools.
 These are designed in [docs/SPEC.md](docs/SPEC.md) and **not implemented yet**. The web app already
 shows their pages as "coming soon" placeholders.
 
-### Approvals and finance (M4 to M6)
-- Approvals inbox for managers and finance, with policy issues and justifications next to each
-  bill; approve, reject or return with comments; notifications. The full workflow:
-
-  ```
-   Draft ──► Submitted ──► Manager approved ──► Finance approved ──► Reimbursed
-     ▲            │                │
-     └─ Returned ─┴─── Rejected ◄──┘
-  ```
-
-  Employees can never approve their own claims; claims from employees without a manager go
-  straight to finance.
+### Finance (M5 and M6)
 - Reimbursement batches with a CSV payout export, department budgets with 80% and 100% alerts,
   spend reports, and corporate card statement import with automatic matching.
 
@@ -160,7 +171,7 @@ The browser talks to one address, and nginx forwards `/api` to the API, so the r
 cookie stays SameSite=Strict and no cross-origin setup is needed in production.
 
 The API is organised by module (`auth`, `users`, `departments`, `categories`, `policy`, `claims`,
-`receipts`) under
+`receipts`, `approvals`, `notifications`) under
 `backend/src/modules`, with shared Mongoose models in `backend/src/models`. The Angular app uses
 lazy-loaded routes, route guards per role, and an HTTP interceptor that attaches the access token
 and refreshes it when it expires.
@@ -174,8 +185,8 @@ and refreshes it when it expires.
 | M1b | MongoDB data model, policy engine, demo company seed | ✅ Done |
 | M2 | Company sign-up, login, invitations, users, departments, roles | ✅ Done |
 | M3 | Categories and policies screens, claims with receipts | ✅ Done |
-| M4 | Approval workflow, approvals inbox, notifications | ⏳ Next |
-| M5 | Reimbursements, budgets, dashboards and reports | Planned |
+| M4 | Approval workflow, approvals inbox, notifications | ✅ Done |
+| M5 | Reimbursements, budgets, dashboards and reports | ⏳ Next |
 | M6 | Corporate card statement import and matching | Planned |
 | M7 | Deployment to Render and Atlas | Planned |
 | A1–A6 | AI features listed above | Planned |

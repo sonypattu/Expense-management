@@ -66,3 +66,10 @@ h1 { font: var(--mat-sys-headline-medium); margin: 0; }
 .t-title { font: var(--mat-sys-title-small); }
 .t-comment { font-style: italic; margin-top: 4px; }
 .full-btn { width: 100%; margin-top: 8px; }
+.decision { border-color: var(--mat-sys-primary); }
+.decision mat-card-content { padding-top: 12px; }
+.decision mat-form-field { width: 100%; }
+.decision-note { display: flex; gap: 6px; align-items: flex-start; color: #8a5300; font: var(--mat-sys-body-medium); margin: 0 0 12px; }
+.decision-note mat-icon { font-size: 20px; width: 20px; height: 20px; flex: none; }
+.decision-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.decision-buttons .reject { color: var(--mat-sys-error); }

@@ -73,6 +73,9 @@ export interface ClaimDetail {
   purpose: string;
   projectCode: string;
   status: ClaimStatus;
+  currentLevel: 'manager' | 'finance' | null;
+  /** Approver actions the signed-in user may take now. */
+  myActions: ('approve' | 'return' | 'reject')[];
   totalPaise: number;
   employee: { id: string; name: string };
   currentApprover: { id: string; name: string } | null;
@@ -98,6 +101,19 @@ export interface ClaimSummary {
   currentApproverName: string | null;
   submittedAt: string | null;
   createdAt: string;
+}
+
+export interface InboxClaim extends ClaimSummary {
+  employee: { id: string; name: string };
+  departmentName: string;
+  level?: 'manager' | 'finance' | null;
+  myDecision?: { level: 'manager' | 'finance'; decision: 'approved' | 'rejected' | 'returned'; comment: string; at: string };
+}
+
+export interface BulkResult {
+  approved: number;
+  failed: number;
+  results: { id: string; ok: boolean; number?: string; error?: string }[];
 }
 
 export interface ClaimList {
@@ -162,6 +178,18 @@ export class ClaimsApi {
   }
   delete(id: string) {
     return firstValueFrom(this.http.delete<void>(`/api/v1/claims/${id}`));
+  }
+  inbox() {
+    return firstValueFrom(this.http.get<{ items: InboxClaim[]; total: number }>('/api/v1/approvals/inbox'));
+  }
+  history() {
+    return firstValueFrom(this.http.get<{ items: InboxClaim[]; total: number }>('/api/v1/approvals/history'));
+  }
+  decide(id: string, decision: 'approve' | 'return' | 'reject', comment: string) {
+    return firstValueFrom(this.http.post<ClaimDetail>(`/api/v1/claims/${id}/${decision}`, { comment }));
+  }
+  bulkApprove(claimIds: string[]) {
+    return firstValueFrom(this.http.post<BulkResult>('/api/v1/approvals/bulk-approve', { claimIds }));
   }
   policyCheck(items: PolicyCheckItem[], projectCode: string, claimId?: string) {
     return firstValueFrom(this.http.post<{ items: Violation[][] }>('/api/v1/claims/policy-check', { items, projectCode, claimId }));

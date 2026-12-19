@@ -1,4 +1,8 @@
-<a mat-button routerLink="/claims" class="back"><mat-icon>arrow_back</mat-icon> My claims</a>
+@if (isOwner()) {
+  <a mat-button routerLink="/claims" class="back"><mat-icon>arrow_back</mat-icon> My claims</a>
+} @else {
+  <a mat-button routerLink="/approvals" class="back"><mat-icon>arrow_back</mat-icon> Approvals</a>
+}
 
 @if (loading()) {
   <mat-progress-bar mode="indeterminate" />
@@ -212,6 +216,30 @@
       </div>
 
       <aside>
+        @if (c.myActions.length) {
+          <mat-card appearance="outlined" class="section decision">
+            <mat-card-header>
+              <mat-card-title>Your decision</mat-card-title>
+              <mat-card-subtitle>{{ c.currentLevel === 'finance' ? 'Final approval (finance)' : 'Manager approval' }} · submitted {{ c.submittedAt | date: 'd MMM' }}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content>
+              @if (softCount()) {
+                <p class="decision-note"><mat-icon aria-hidden="true">warning</mat-icon> {{ softCount() }} bill(s) over policy limits. Read the justification before approving.</p>
+              }
+              <mat-form-field appearance="outline" class="full">
+                <mat-label>Comment for {{ c.employee.name.split(' ')[0] }}</mat-label>
+                <textarea matInput rows="3" [value]="decisionComment()" (input)="decisionComment.set($any($event.target).value)" maxlength="500"
+                          placeholder="Optional when approving; required to return or reject"></textarea>
+              </mat-form-field>
+              @if (decisionError()) { <p class="field-error" role="alert">{{ decisionError() }}</p> }
+              <div class="decision-buttons">
+                <button mat-flat-button (click)="decide('approve')" [disabled]="busy()"><mat-icon>check</mat-icon> Approve</button>
+                <button mat-stroked-button (click)="decide('return')" [disabled]="busy()"><mat-icon>undo</mat-icon> Return for changes</button>
+                <button mat-button class="reject" (click)="decide('reject')" [disabled]="busy()"><mat-icon>block</mat-icon> Reject</button>
+              </div>
+            </mat-card-content>
+          </mat-card>
+        }
         <mat-card appearance="outlined" class="section">
           <mat-card-header><mat-card-title>History</mat-card-title></mat-card-header>
           <mat-card-content>

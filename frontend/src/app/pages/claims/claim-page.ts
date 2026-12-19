@@ -76,6 +76,8 @@ export class ClaimPage implements OnInit {
   protected readonly fieldErrors = signal<Record<string, string>>({});
   protected readonly violations = signal<Violation[][]>([]);
   protected readonly uploading = signal<Set<number>>(new Set());
+  protected readonly decisionComment = signal('');
+  protected readonly decisionError = signal<string | null>(null);
   protected readonly money = formatInr;
   protected readonly statusLabels = STATUS_LABELS;
 
@@ -266,6 +268,31 @@ export class ClaimPage implements OnInit {
       this.snack.open('Claim withdrawn', undefined, { duration: 3000 });
     } catch (err) {
       this.showError(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Approver decision from the claim view. */
+  protected async decide(decision: 'approve' | 'return' | 'reject') {
+    const c = this.claim();
+    if (!c) return;
+    const comment = this.decisionComment().trim();
+    if (decision !== 'approve' && !comment) {
+      this.decisionError.set(decision === 'return' ? 'Say what the employee needs to change.' : 'Give a reason for rejecting.');
+      return;
+    }
+    if (decision === 'reject' && !confirm(`Reject ${c.number}? The employee cannot resubmit a rejected claim.`)) return;
+    this.busy.set(true);
+    this.decisionError.set(null);
+    try {
+      const updated = await this.api.decide(c.id, decision, comment);
+      const verb = { approve: 'Approved', return: 'Returned', reject: 'Rejected' }[decision];
+      this.snack.open(`${verb} ${updated.number}. ${updated.employee.name} has been notified.`, undefined, { duration: 4000 });
+      await this.router.navigateByUrl('/approvals');
+    } catch (err) {
+      this.decisionError.set(toApiError(err).message);
+      this.applyClaim(await this.api.get(c.id));
     } finally {
       this.busy.set(false);
     }
