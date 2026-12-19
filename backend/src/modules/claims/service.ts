@@ -7,6 +7,7 @@ import { nextClaimNumber } from './numbering';
 import type { AuthContext } from '../../middleware/auth';
 import { canDecide, levelOf, type Level } from '../approvals/rules';
 import { notify, notifySubmitted } from '../notifications/service';
+import { checkAlertsForClaim } from '../budgets/service';
 import type { ClaimInput } from './schemas';
 
 export const EDITABLE: ClaimStatus[] = ['DRAFT', 'RETURNED'];
@@ -190,6 +191,7 @@ export async function submitClaim(orgId: Types.ObjectId, actorId: Types.ObjectId
   if (!updated) return; // a concurrent submit won
   await ClaimEvent.create({ orgId, claimId: id, actorId, type: 'submitted', fromStatus: claim.status, toStatus: 'SUBMITTED', at: now });
   await notifySubmitted(orgId, updated);
+  await checkAlertsForClaim(orgId, updated);
 }
 
 export async function cancelClaim(orgId: Types.ObjectId, actorId: Types.ObjectId, id: Types.ObjectId, comment?: string) {

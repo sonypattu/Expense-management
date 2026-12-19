@@ -9,6 +9,8 @@ import {
   Department,
   Organization,
   Receipt,
+  ReimbursementBatch,
+  Counter,
   TENANT_MODELS,
   User,
   type ClaimStatus,
@@ -427,8 +429,43 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
     c.number = `EXP-${year}-${String(next).padStart(6, '0')}`;
   }
 
+  // reimbursed claims were paid in monthly payout batches
+  const batches: Record<string, unknown>[] = [];
+  const payoutSeq = new Map<number, number>();
+  const reimbursedByMonth = new Map<string, Record<string, unknown>[]>();
+  for (const c of claims.filter((x) => x.status === 'REIMBURSED')) {
+    const key = new Date((c.reimbursedAt as Date).getTime() + 330 * 60 * 1000).toISOString().slice(0, 7);
+    reimbursedByMonth.set(key, [...(reimbursedByMonth.get(key) ?? []), c]);
+  }
+  for (const [, group] of [...reimbursedByMonth.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const paidAt = new Date(Math.max(...group.map((c) => (c.reimbursedAt as Date).getTime())));
+    const year = new Date(paidAt.getTime() + 330 * 60 * 1000).getUTCFullYear();
+    const seq = (payoutSeq.get(year) ?? 0) + 1;
+    payoutSeq.set(year, seq);
+    const batchId = new Types.ObjectId();
+    group.forEach((c) => (c.reimbursementBatchId = batchId));
+    batches.push({
+      _id: batchId,
+      orgId,
+      number: `PAY-${year}-${String(seq).padStart(4, '0')}`,
+      claimIds: group.map((c) => c._id),
+      claimCount: group.length,
+      employeeCount: new Set(group.map((c) => String(c.employeeId))).size,
+      totalPaise: group.reduce((sum, c) => sum + (c.totalPaise as number), 0),
+      status: 'paid',
+      createdBy: finance,
+      paidBy: finance,
+      paidAt,
+      paymentReference: `UTR${String(240000000000 + Math.floor(rand() * 9_999_999)).padStart(12, '0')}`,
+      createdAt: paidAt,
+      updatedAt: paidAt,
+    });
+  }
+
   await Receipt.insertMany(receipts);
   await Claim.insertMany(claims, { timestamps: false } as never);
+  await ReimbursementBatch.insertMany(batches, { timestamps: false } as never);
+  await Counter.insertMany([...payoutSeq.entries()].map(([year, seq]) => ({ orgId, key: `payout-${year}`, seq })));
   await ClaimEvent.insertMany(events);
 
   const counts = {
@@ -439,6 +476,7 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
     claims: claims.length,
     claimEvents: events.length,
     receipts: receipts.length,
+    payoutBatches: batches.length,
   };
   log(`Demo company created: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(', ')}`);
   return { created: true, orgId: orgId.toHexString(), counts, logins: USERS.map((u) => ({ email: u.email, roles: u.roles })) };

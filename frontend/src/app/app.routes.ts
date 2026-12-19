@@ -1,6 +1,5 @@
 import { Routes } from '@angular/router';
 import { Shell } from './layout/shell';
-import { ComingSoon } from './pages/coming-soon';
 import { Dashboard } from './pages/dashboard';
 import { authGuard, guestGuard, roleGuard } from './core/guards';
 
@@ -20,9 +19,10 @@ export const routes: Routes = [
       { path: 'claims/new', loadComponent: () => import('./pages/claims/claim-page').then((m) => m.ClaimPage), title: 'New claim' },
       { path: 'claims/:id', loadComponent: () => import('./pages/claims/claim-page').then((m) => m.ClaimPage), title: 'Claim' },
       { path: 'approvals', data: { roles: ['manager', 'finance'] }, loadComponent: () => import('./pages/approvals/approvals-page').then((m) => m.ApprovalsPage), title: 'Approvals' },
-      { path: 'reimbursements', component: ComingSoon, data: { title: 'Reimbursements', milestone: 'M5', roles: ['finance'] }, title: 'Reimbursements' },
-      { path: 'budgets', component: ComingSoon, data: { title: 'Budgets', milestone: 'M5', roles: ['manager', 'finance'] }, title: 'Budgets' },
-      { path: 'reports', component: ComingSoon, data: { title: 'Reports', milestone: 'M5', roles: ['manager', 'finance'] }, title: 'Reports' },
+      { path: 'reimbursements', data: { roles: ['finance'] }, loadComponent: () => import('./pages/finance/reimbursements-page').then((m) => m.ReimbursementsPage), title: 'Reimbursements' },
+      { path: 'reimbursements/:id', data: { roles: ['finance'] }, loadComponent: () => import('./pages/finance/batch-page').then((m) => m.BatchPage), title: 'Payout batch' },
+      { path: 'budgets', data: { roles: ['manager', 'finance'] }, loadComponent: () => import('./pages/finance/budgets-page').then((m) => m.BudgetsPage), title: 'Budgets' },
+      { path: 'reports', data: { roles: ['manager', 'finance'] }, loadComponent: () => import('./pages/finance/reports-page').then((m) => m.ReportsPage), title: 'Reports' },
       {
         path: 'settings',
         data: { roles: ['admin', 'finance'] },

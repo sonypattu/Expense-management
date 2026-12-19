@@ -11,6 +11,11 @@ const budgetSchema = new Schema(
       start: { type: Date, required: true }, // first day of the period, 00:00 IST stored as UTC
     },
     amountPaise: paiseField,
+    /** When the 80% and 100% alerts were sent for this period (each is sent once). */
+    alerts: {
+      warnedAt: Date,
+      exceededAt: Date,
+    },
   },
   { timestamps: true },
 );

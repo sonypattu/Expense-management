@@ -9,6 +9,8 @@ export interface NotifyInput {
   title: string;
   body?: string;
   claimId?: Types.ObjectId;
+  /** Where clicking the notification goes; defaults to the claim. */
+  link?: string;
 }
 
 /** Creates one notification per recipient (duplicates and empty lists are ignored). */
@@ -23,7 +25,7 @@ export async function notify(orgId: Types.ObjectId, userIds: (Types.ObjectId | s
       title: input.title.slice(0, 200),
       body: input.body?.slice(0, 500),
       claimId: input.claimId,
-      link: input.claimId ? `/claims/${input.claimId}` : undefined,
+      link: input.link ?? (input.claimId ? `/claims/${input.claimId}` : undefined),
     })),
   );
 }
