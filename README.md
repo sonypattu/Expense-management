@@ -27,9 +27,9 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
 
 ### For employees
 - Create a claim with one or more bills: merchant, date, amount, category, project.
-- Upload receipt photos or PDFs.
+- Upload receipt photos or PDFs (up to 5 MB each); uploading the same receipt twice is flagged.
 - See policy warnings **while filling in the claim**, not after it's rejected.
-- Track every claim from submitted to reimbursed.
+- Track every claim from submitted to reimbursed, with its full history; withdraw it until the manager approves.
 
 ### For managers
 - An approvals inbox showing each claim's policy violations at a glance.
@@ -129,8 +129,8 @@ needed in production.
 - Sign-in, sign-up and invitation endpoints are rate-limited; unknown emails and wrong passwords get
   the same response.
 - Role-based access control, with tenant isolation enforced in one shared data layer.
-- Every input validated. Uploads checked by file content and size, and served only to authorised
-  users.
+- Every input validated. Uploads checked by their actual file content (not the name), limited to
+  5 MB, stored in MongoDB GridFS, and served only to the employee, their manager and finance.
 - Append-only audit trail for every claim.
 - Amounts stored as whole paise, so there are no rounding errors in money.
 - No secrets in the repository.
@@ -143,8 +143,8 @@ needed in production.
 | M1 | Project scaffold: API, web app shell, CI | ✅ Done |
 | M1b | Switch the database layer to MongoDB Atlas; seed a demo company | ✅ Done |
 | M2 | Company sign-up, login, users, departments, roles | ✅ Done |
-| M3 | Categories, policy engine, claims with receipts | ⏳ Next |
-| M4 | Approval workflow, audit trail, approvals inbox, notifications | Planned |
+| M3 | Categories, policy engine, claims with receipts | ✅ Done |
+| M4 | Approval workflow, audit trail, approvals inbox, notifications | ⏳ Next |
 | M5 | Reimbursements, budgets, dashboards and reports | Planned |
 | M6 | Corporate card statement import and matching | Planned |
 | M7 | Deployment to Render and Atlas | Planned |

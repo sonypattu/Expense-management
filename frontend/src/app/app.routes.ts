@@ -16,7 +16,9 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', component: Dashboard, title: 'Dashboard' },
-      { path: 'claims', component: ComingSoon, data: { title: 'My claims', milestone: 'M3' }, title: 'My claims' },
+      { path: 'claims', loadComponent: () => import('./pages/claims/claims-list').then((m) => m.ClaimsList), title: 'My claims' },
+      { path: 'claims/new', loadComponent: () => import('./pages/claims/claim-page').then((m) => m.ClaimPage), title: 'New claim' },
+      { path: 'claims/:id', loadComponent: () => import('./pages/claims/claim-page').then((m) => m.ClaimPage), title: 'Claim' },
       { path: 'approvals', component: ComingSoon, data: { title: 'Approvals', milestone: 'M4', roles: ['manager', 'finance'] }, title: 'Approvals' },
       { path: 'reimbursements', component: ComingSoon, data: { title: 'Reimbursements', milestone: 'M5', roles: ['finance'] }, title: 'Reimbursements' },
       { path: 'budgets', component: ComingSoon, data: { title: 'Budgets', milestone: 'M5', roles: ['manager', 'finance'] }, title: 'Budgets' },
