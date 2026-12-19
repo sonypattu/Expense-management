@@ -1,0 +1,236 @@
+<a mat-button routerLink="/claims" class="back"><mat-icon>arrow_back</mat-icon> My claims</a>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+} @else {
+  <header class="header">
+    <div>
+      <h1>{{ claim() ? claim()!.title : 'New claim' }}</h1>
+      @if (claim(); as c) {
+        <div class="meta">
+          <span>{{ c.number }}</span>
+          <app-claim-status [status]="c.status" />
+          @if (!isOwner()) { <span>· {{ c.employee.name }}</span> }
+          @if (c.currentApprover) { <span>· with {{ c.currentApprover.name }}</span> }
+        </div>
+      }
+    </div>
+    <div class="total">
+      <span class="total-label">Total</span>
+      <span class="total-value">{{ money(total()) }}</span>
+    </div>
+  </header>
+
+  @if (returnComment(); as r) {
+    <div class="banner returned" role="status">
+      <mat-icon aria-hidden="true">undo</mat-icon>
+      <div><strong>{{ r.approver.name }} returned this claim:</strong> {{ r.comment || 'Please review and resubmit.' }}</div>
+    </div>
+  }
+  @if (error()) {
+    <div class="banner error" role="alert"><mat-icon aria-hidden="true">error</mat-icon><div>{{ error() }}</div></div>
+  }
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (editable()) {
+    <!-- ================= EDIT ================= -->
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <mat-card appearance="outlined" class="section">
+        <mat-card-content class="claim-fields">
+          <mat-form-field appearance="outline" class="wide">
+            <mat-label>Title</mat-label>
+            <input matInput formControlName="title" placeholder="e.g. Client visit to Pune" />
+            @if (form.controls.title.invalid) { <mat-error>Give the claim a short title</mat-error> }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Project code</mat-label>
+            <input matInput formControlName="projectCode" placeholder="Optional" />
+            @if (form.controls.projectCode.invalid) { <mat-error>2–20 letters, digits or dashes</mat-error> }
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Business purpose</mat-label>
+            <textarea matInput formControlName="purpose" rows="2" placeholder="Why were these expenses needed?"></textarea>
+          </mat-form-field>
+        </mat-card-content>
+      </mat-card>
+
+      <h2 class="section-title">Bills <span class="muted">({{ items.length }})</span></h2>
+
+      <div formArrayName="items" class="bills">
+        @for (item of items.controls; track item; let i = $index) {
+          <mat-card appearance="outlined" class="bill" [formGroupName]="i" [class.has-hard]="itemViolations(i).length && !hasSoft(i)">
+            <mat-card-content>
+              <div class="bill-head">
+                <span class="bill-no">Bill {{ i + 1 }}</span>
+                <button mat-icon-button type="button" (click)="removeItem(i)" [attr.aria-label]="'Remove bill ' + (i + 1)" matTooltip="Remove bill">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </div>
+              <div class="bill-grid">
+                <mat-form-field appearance="outline">
+                  <mat-label>Category</mat-label>
+                  <mat-select formControlName="categoryId">
+                    @for (c of categories(); track c.id) {
+                      <mat-option [value]="c.id" [disabled]="!c.active && c.id !== item.controls.categoryId.value">
+                        <mat-icon>{{ c.icon }}</mat-icon> {{ c.name }}
+                      </mat-option>
+                    }
+                  </mat-select>
+                  @if (item.controls.categoryId.invalid) { <mat-error>Choose a category</mat-error> }
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Date</mat-label>
+                  <input matInput type="date" formControlName="expenseDate" />
+                  @if (item.controls.expenseDate.invalid) { <mat-error>Enter the bill date</mat-error> }
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Amount</mat-label>
+                  <span matTextPrefix>₹&nbsp;</span>
+                  <input matInput type="number" inputmode="decimal" min="0" step="0.01" formControlName="amount" />
+                  @if (item.controls.amount.invalid) { <mat-error>Enter the amount</mat-error> }
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Merchant</mat-label>
+                  <input matInput formControlName="merchant" placeholder="Shop, restaurant, airline…" />
+                  @if (item.controls.merchant.invalid) { <mat-error>Enter the merchant</mat-error> }
+                </mat-form-field>
+                <mat-form-field appearance="outline" class="full">
+                  <mat-label>Description</mat-label>
+                  <input matInput formControlName="description" placeholder="Optional" />
+                </mat-form-field>
+              </div>
+              @if (limitHint(item.controls.categoryId.value); as hint) {
+                <p class="policy-hint"><mat-icon aria-hidden="true">info</mat-icon> {{ category(item.controls.categoryId.value)?.name }} policy: {{ hint }}</p>
+              }
+
+              <div class="receipts">
+                @for (r of item.controls.receipts.value; track r.id) {
+                  <app-receipt-thumb [receipt]="r" [removable]="true" (remove)="removeReceipt(i, r.id)" />
+                }
+                <label class="upload" [class.busy]="uploading().has(i)">
+                  <input type="file" accept="image/jpeg,image/png,application/pdf" multiple (change)="onFiles(i, $event)" [disabled]="uploading().has(i)" />
+                  <mat-icon aria-hidden="true">{{ uploading().has(i) ? 'hourglass_top' : 'add_a_photo' }}</mat-icon>
+                  <span>{{ uploading().has(i) ? 'Uploading…' : 'Add receipt' }}</span>
+                </label>
+                @if (fieldError('items.' + i + '.receiptIds'); as msg) { <p class="field-error">{{ msg }}</p> }
+              </div>
+
+              @if (itemViolations(i).length) {
+                <ul class="violations" aria-live="polite">
+                  @for (v of itemViolations(i); track v.rule) {
+                    <li [class]="v.severity">
+                      <mat-icon aria-hidden="true">{{ v.severity === 'hard' ? 'error' : 'warning' }}</mat-icon>
+                      <span><span class="cdk-visually-hidden">{{ v.severity === 'hard' ? 'Must fix:' : 'Over policy:' }}</span> {{ v.message }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (hasSoft(i)) {
+                <mat-form-field appearance="outline" class="full justification">
+                  <mat-label>Why should this be reimbursed?</mat-label>
+                  <textarea matInput formControlName="justification" rows="2" placeholder="Your approver will see this next to the bill"></textarea>
+                  @if (fieldError('items.' + i + '.justification'); as msg) { <mat-hint class="field-error">{{ msg }}</mat-hint> }
+                </mat-form-field>
+              }
+            </mat-card-content>
+          </mat-card>
+        }
+      </div>
+
+      <button mat-stroked-button type="button" (click)="addItem()" class="add-bill"><mat-icon>add</mat-icon> Add another bill</button>
+
+      <div class="actions">
+        <div class="policy-summary" aria-live="polite">
+          @if (hardCount()) {
+            <span class="hard"><mat-icon aria-hidden="true">error</mat-icon> {{ hardCount() }} problem(s) to fix before you can submit</span>
+          } @else if (softCount()) {
+            <span class="soft"><mat-icon aria-hidden="true">warning</mat-icon> {{ softCount() }} bill(s) over policy limits: add a justification</span>
+          } @else if (items.length) {
+            <span class="ok"><mat-icon aria-hidden="true">check_circle</mat-icon> Within policy</span>
+          }
+        </div>
+        <span class="spacer"></span>
+        @if (claim()?.status === 'DRAFT' && !claim()?.submittedAt) {
+          <button mat-button type="button" (click)="deleteDraft()" [disabled]="busy()">Delete draft</button>
+        }
+        @if (claim()?.status === 'RETURNED') {
+          <button mat-button type="button" (click)="withdraw()" [disabled]="busy()">Withdraw</button>
+        }
+        <button mat-stroked-button type="button" (click)="saveDraft()" [disabled]="busy()">Save draft</button>
+        <button mat-flat-button type="submit" [disabled]="busy() || !items.length || hardCount() > 0">
+          {{ claim()?.status === 'RETURNED' ? 'Resubmit' : 'Submit for approval' }}
+        </button>
+      </div>
+    </form>
+  } @else if (claim(); as c) {
+    <!-- ================= VIEW ================= -->
+    <div class="view-grid">
+      <div>
+        @if (c.purpose || c.projectCode) {
+          <mat-card appearance="outlined" class="section">
+            <mat-card-content>
+              @if (c.purpose) { <p class="purpose">{{ c.purpose }}</p> }
+              @if (c.projectCode) { <p class="muted">Project {{ c.projectCode }}</p> }
+            </mat-card-content>
+          </mat-card>
+        }
+
+        <h2 class="section-title">Bills <span class="muted">({{ c.items.length }})</span></h2>
+        @for (i of c.items; track i.id) {
+          <mat-card appearance="outlined" class="bill view">
+            <mat-card-content>
+              <div class="view-bill">
+                <mat-icon class="cat-icon" aria-hidden="true">{{ i.categoryIcon }}</mat-icon>
+                <div class="view-main">
+                  <div class="view-title">{{ i.merchant }} <span class="muted">· {{ i.categoryName }}</span></div>
+                  <div class="muted">{{ i.expenseDate | date: 'EEE, d MMM y' }}@if (i.description) { · {{ i.description }} }</div>
+                </div>
+                <div class="view-amount">{{ money(i.amountPaise) }}</div>
+              </div>
+              @if (i.receipts.length) {
+                <div class="receipts">
+                  @for (r of i.receipts; track r.id) { <app-receipt-thumb [receipt]="r" /> }
+                </div>
+              } @else {
+                <p class="muted small">No receipt attached</p>
+              }
+              @if (i.violations.length) {
+                <ul class="violations">
+                  @for (v of i.violations; track v.rule) {
+                    <li [class]="v.severity"><mat-icon aria-hidden="true">{{ v.severity === 'hard' ? 'error' : 'warning' }}</mat-icon><span>{{ v.message }}</span></li>
+                  }
+                </ul>
+              }
+              @if (i.justification) {
+                <blockquote class="justification-view"><strong>Justification:</strong> {{ i.justification }}</blockquote>
+              }
+            </mat-card-content>
+          </mat-card>
+        }
+      </div>
+
+      <aside>
+        <mat-card appearance="outlined" class="section">
+          <mat-card-header><mat-card-title>History</mat-card-title></mat-card-header>
+          <mat-card-content>
+            <ol class="timeline">
+              @for (e of c.events; track $index) {
+                <li>
+                  <div class="t-title">{{ eventLabel(e.type) }}</div>
+                  <div class="muted small">{{ e.actor.name }} · {{ e.at | date: 'd MMM y, h:mm a' }}</div>
+                  @if (e.comment) { <div class="t-comment">“{{ e.comment }}”</div> }
+                </li>
+              }
+            </ol>
+          </mat-card-content>
+        </mat-card>
+        @if (isOwner() && c.status === 'SUBMITTED') {
+          <button mat-stroked-button (click)="withdraw()" [disabled]="busy()" class="full-btn">Withdraw claim</button>
+          <p class="muted small">You can withdraw until your manager approves it.</p>
+        }
+      </aside>
+    </div>
+  }
+}

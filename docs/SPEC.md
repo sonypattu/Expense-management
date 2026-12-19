@@ -304,6 +304,10 @@ AI guardrails (apply to every feature):
 | 2026-12-18 | Emails are unique across the platform, so people sign in with just their email (no company code) |
 | 2026-12-18 | Invitations are shareable one-time links shown to the admin; email delivery comes later |
 | 2026-12-18 | Access token in memory only; refresh token in an httpOnly SameSite=Strict cookie, rotated with reuse detection |
+| 2026-12-19 | Claim numbers come from a per-organisation counter per year (IST), continuing after seeded or imported numbers |
+| 2026-12-19 | Daily and monthly limits count bills in the employee's submitted, approved and reimbursed claims (not drafts) |
+| 2026-12-19 | Employees can withdraw a claim until the manager approves it; drafts that were never submitted can be deleted |
+| 2026-12-19 | Categories are archived rather than deleted, so past claims keep their category |
 
 ## 14. Open questions
 

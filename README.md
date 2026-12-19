@@ -7,9 +7,9 @@ The goal: employees submit expense claims with receipts in under a minute, manag
 with policy issues already highlighted, and finance teams reimburse, control department budgets and
 see where the company's money goes, with a full audit trail.
 
-> **Status: in active development.** The foundation and the first product milestone are built:
-> company sign-up, secure authentication, users, departments and roles, the MongoDB data model, a
-> tested policy engine, a seeded demo company, Docker setup and CI. Claims, approvals,
+> **Status: in active development.** Built so far: company sign-up, secure authentication, users,
+> departments and roles, **expense claims with receipts and live policy checks**, categories and
+> policies, the MongoDB data model, a seeded demo company, Docker setup and CI. Approvals,
 > reimbursements, budgets and all AI features are **designed but not built yet**; they are listed
 > under [Planned](#planned) and in the [Roadmap](#roadmap). The full design is in
 > [docs/SPEC.md](docs/SPEC.md).
@@ -27,6 +27,22 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
 - Nobody can easily answer *"Where is our money going?"*
 
 ## What works today
+
+### Expense claims
+- **My claims**: totals waiting for approval, approved and reimbursed; filters for open, drafts,
+  returned and reimbursed claims; who each claim is currently with.
+- **Claim form**: any number of bills, receipt photos or PDFs (up to 5 MB each) with thumbnails and
+  a viewer, and **policy warnings while typing**: problems that block submission in red, bills over
+  a limit in amber with a justification box.
+- **Submission**: claims go to the employee's manager, or straight to finance for people without
+  one. The rules are checked again on the server at submit time.
+- **Returned claims** show the approver's comment and can be fixed and resubmitted; claims can be
+  withdrawn until a manager approves them; drafts that were never submitted can be deleted.
+- **Claim history**: every step is recorded in an append-only audit trail and shown on the claim.
+- **Duplicate receipts**: uploading a receipt that already exists anywhere in the company is
+  flagged, with the earlier claim and uploader.
+- **Categories and policies** (finance): per-bill, daily and monthly limits, receipt thresholds,
+  bill age, project codes and blocked categories; categories are archived, never deleted.
 
 ### Companies, users and roles
 - **Company sign-up**: anyone can create a company account and becomes its first admin.
@@ -49,9 +65,11 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
 - Sign-in, sign-up and invitation endpoints are rate-limited; unknown emails and wrong passwords
   get the same response.
 - Every request body validated with zod; Helmet security headers; secrets redacted from logs.
+- Receipts checked by their actual file content (not the name), stored in MongoDB GridFS, and
+  served only to the employee, their manager and finance.
 - No secrets in the repository.
 
-### Policy engine (built and unit-tested; not yet connected to claims)
+### Policy engine
 A pure TypeScript module (`backend/src/modules/policy/evaluate.ts`) that checks claim line items
 against per-category rules and returns hard (blocking) or soft (justification needed) violations:
 
@@ -64,9 +82,9 @@ against per-category rules and returns hard (blocking) or soft (justification ne
 | Maximum bill age, no future dates | Bills older than 60 days can't be claimed |
 | Project required | Client travel must name a project |
 
-Day and month limits use Indian Standard Time and count the employee's other active claims. It has
-no database access, so the same code can later run on save, on submit, at each approval and from AI
-tools. It will be wired into the claims API in milestone M3.
+Day and month limits use Indian Standard Time and count the employee's other submitted, approved
+and reimbursed claims. It has no database access, so the same code runs on save, while the claim is
+being typed, on submit, and later at each approval and from AI tools.
 
 ### Data model and demo company
 - Mongoose schemas for organisations, users, departments, categories, budgets, claims, receipts and
@@ -88,10 +106,9 @@ tools. It will be wired into the claims API in milestone M3.
 These are designed in [docs/SPEC.md](docs/SPEC.md) and **not implemented yet**. The web app already
 shows their pages as "coming soon" placeholders.
 
-### Claims, approvals and finance (M3 to M6)
-- Employees create claims with several bills, upload receipt photos or PDFs, and see policy
-  warnings while filling in the claim.
-- Approval workflow with an approvals inbox, comments, and an audit trail of every step:
+### Approvals and finance (M4 to M6)
+- Approvals inbox for managers and finance, with policy issues and justifications next to each
+  bill; approve, reject or return with comments; notifications. The full workflow:
 
   ```
    Draft ──► Submitted ──► Manager approved ──► Finance approved ──► Reimbursed
@@ -127,7 +144,7 @@ from a database query.
 |---|---|---|
 | Frontend | Angular 22 (standalone components, signals), Angular Material | |
 | Backend | Node.js 22, Express 5, TypeScript, zod, JWT, bcrypt, Helmet, pino | WebSockets |
-| Database | MongoDB (local or Atlas) with Mongoose | GridFS for receipts, Atlas Vector Search |
+| Database | MongoDB (local or Atlas) with Mongoose, GridFS for receipts | Atlas Vector Search |
 | AI | | Claude or OpenAI APIs (or a local model via Ollama), LangChain.js, MCP TypeScript SDK |
 | Quality | Jest, Supertest, Node test runner, Vitest, ESLint, GitHub Actions | |
 | Delivery | Docker Compose, nginx | Hosting on Render and MongoDB Atlas |
@@ -142,7 +159,8 @@ Browser ──► Web app (Angular, served by nginx)
 The browser talks to one address, and nginx forwards `/api` to the API, so the refresh-token
 cookie stays SameSite=Strict and no cross-origin setup is needed in production.
 
-The API is organised by module (`auth`, `users`, `departments`, `policy`, `categories`) under
+The API is organised by module (`auth`, `users`, `departments`, `categories`, `policy`, `claims`,
+`receipts`) under
 `backend/src/modules`, with shared Mongoose models in `backend/src/models`. The Angular app uses
 lazy-loaded routes, route guards per role, and an HTTP interceptor that attaches the access token
 and refreshes it when it expires.
@@ -155,8 +173,8 @@ and refreshes it when it expires.
 | M1 | Project scaffold: API, web app shell, CI | ✅ Done |
 | M1b | MongoDB data model, policy engine, demo company seed | ✅ Done |
 | M2 | Company sign-up, login, invitations, users, departments, roles | ✅ Done |
-| M3 | Categories and policies screens, claims with receipts | ⏳ Next |
-| M4 | Approval workflow, audit trail, approvals inbox, notifications | Planned |
+| M3 | Categories and policies screens, claims with receipts | ✅ Done |
+| M4 | Approval workflow, approvals inbox, notifications | ⏳ Next |
 | M5 | Reimbursements, budgets, dashboards and reports | Planned |
 | M6 | Corporate card statement import and matching | Planned |
 | M7 | Deployment to Render and Atlas | Planned |
