@@ -15,7 +15,7 @@ const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 function detail(over: Partial<ClaimDetail> = {}): ClaimDetail {
   return {
-    id: 'c1', number: 'EXP-2026-000081', title: 'Team lunch', purpose: '', projectCode: '', status: 'DRAFT', totalPaise: 180000,
+    id: 'c1', number: 'EXP-2026-000081', title: 'Team lunch', purpose: '', projectCode: '', status: 'DRAFT', currentLevel: null, myActions: [], totalPaise: 180000,
     employee: { id: 'u-sneha', name: 'Sneha Iyer' }, currentApprover: null, submittedAt: null, reimbursedAt: null,
     createdAt: '2026-12-18T06:00:00Z', updatedAt: '2026-12-18T06:00:00Z',
     items: [{ id: 'i1', categoryId: 'cat-meals', categoryName: 'Meals', categoryIcon: 'restaurant', merchant: 'Green Leaf Cafe', description: '', expenseDate: '2026-12-18T06:30:00Z', amountPaise: 180000, taxPaise: null, gstin: '', paymentMode: 'personal', receipts: [], violations: [{ rule: 'MAX_PER_ITEM', severity: 'soft', message: '₹1,800 is over the ₹1,500 limit per bill for Meals' }], justification: '' }],
@@ -114,5 +114,59 @@ describe('ClaimPage', () => {
     expect(el.textContent).toContain('Justification: Client meeting ran late');
     expect(el.textContent).toContain('Submitted for approval');
     expect(el.textContent).toContain('Withdraw claim');
+  });
+});
+
+describe('ClaimPage as an approver', () => {
+  let http: HttpTestingController;
+  const rahul = { ...me, id: 'u-rahul', name: 'Rahul Mehta', roles: ['employee' as const, 'manager' as const] };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [ClaimPage], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(AuthService).user.set(rahul);
+  });
+
+  async function openPending() {
+    const fixture = TestBed.createComponent(ClaimPage);
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+    http.expectOne('/api/v1/categories').flush({ items: [MEALS] });
+    http.expectOne('/api/v1/claims/c1').flush(
+      detail({ status: 'SUBMITTED', currentLevel: 'manager', myActions: ['approve', 'return', 'reject'], submittedAt: '2026-12-18T07:00:00Z', currentApprover: { id: 'u-rahul', name: 'Rahul Mehta' } }),
+    );
+    await wait();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('shows the decision panel with a warning for bills over policy', async () => {
+    const el = (await openPending()).nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Your decision');
+    expect(el.textContent).toContain('Manager approval');
+    expect(el.textContent).toContain('1 bill(s) over policy limits');
+    expect(el.textContent).not.toContain('Withdraw claim'); // only the employee can withdraw
+  });
+
+  it('requires a comment to return a claim', async () => {
+    const fixture = await openPending();
+    const el = fixture.nativeElement as HTMLElement;
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Return for changes'))!.click();
+    await wait();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Say what the employee needs to change.');
+    http.expectNone('/api/v1/claims/c1/return');
+  });
+
+  it('approves with an optional comment and goes back to the inbox', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const fixture = await openPending();
+    const el = fixture.nativeElement as HTMLElement;
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Approve'))!.click();
+    const req = http.expectOne('/api/v1/claims/c1/approve');
+    expect(req.request.body).toEqual({ comment: '' });
+    req.flush(detail({ status: 'MANAGER_APPROVED', currentLevel: 'finance' }));
+    await wait();
+    expect(navigate).toHaveBeenCalledWith('/approvals');
   });
 });

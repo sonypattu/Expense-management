@@ -308,6 +308,10 @@ AI guardrails (apply to every feature):
 | 2026-12-19 | Daily and monthly limits count bills in the employee's submitted, approved and reimbursed claims (not drafts) |
 | 2026-12-19 | Employees can withdraw a claim until the manager approves it; drafts that were never submitted can be deleted |
 | 2026-12-19 | Categories are archived rather than deleted, so past claims keep their category |
+| 2026-12-19 | Finance approval is a shared queue: any finance user can act at the finance step (claims store `currentLevel`) |
+| 2026-12-19 | Four-eyes rule: the person who approved as manager cannot give the final finance approval in the same round |
+| 2026-12-19 | Policy is re-checked before every approval, measuring bill age at submission time |
+| 2026-12-19 | Notifications are stored in MongoDB and polled every minute; WebSocket push comes with the real-time AI milestone |
 
 ## 14. Open questions
 

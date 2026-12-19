@@ -58,7 +58,7 @@ export function claimsRouter(jwtSecret: string): Router {
     const input = ClaimInputSchema.parse(req.body);
     const scope = tenant(req);
     const id = await createDraft(scope.orgId, new Types.ObjectId(authOf(req).userId), input);
-    res.status(201).json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id)));
+    res.status(201).json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id), authOf(req)));
   });
 
   /** Live policy feedback for the claim form; saves nothing. */
@@ -88,7 +88,7 @@ export function claimsRouter(jwtSecret: string): Router {
     const scope = tenant(req);
     const claim = await loadClaim(scope.orgId, idParam(req.params.id));
     if (!(await canViewEmployeeData(req, claim.employeeId))) throw new AppError(404, 'NOT_FOUND', 'Claim not found');
-    res.json(await claimDetail(scope.orgId, claim));
+    res.json(await claimDetail(scope.orgId, claim, authOf(req)));
   });
 
   router.put('/claims/:id', async (req, res) => {
@@ -96,7 +96,7 @@ export function claimsRouter(jwtSecret: string): Router {
     const scope = tenant(req);
     const id = idParam(req.params.id);
     await updateDraft(scope.orgId, new Types.ObjectId(authOf(req).userId), id, input);
-    res.json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id)));
+    res.json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id), authOf(req)));
   });
 
   router.delete('/claims/:id', async (req, res) => {
@@ -109,7 +109,7 @@ export function claimsRouter(jwtSecret: string): Router {
     const scope = tenant(req);
     const id = idParam(req.params.id);
     await submitClaim(scope.orgId, new Types.ObjectId(authOf(req).userId), id);
-    res.json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id)));
+    res.json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id), authOf(req)));
   });
 
   router.post('/claims/:id/cancel', async (req, res) => {
@@ -117,7 +117,7 @@ export function claimsRouter(jwtSecret: string): Router {
     const scope = tenant(req);
     const id = idParam(req.params.id);
     await cancelClaim(scope.orgId, new Types.ObjectId(authOf(req).userId), id, comment);
-    res.json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id)));
+    res.json(await claimDetail(scope.orgId, await loadClaim(scope.orgId, id), authOf(req)));
   });
 
   return router;

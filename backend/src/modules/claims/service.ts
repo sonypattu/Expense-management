@@ -4,6 +4,9 @@ import { Category, Claim, ClaimEvent, Receipt, User, type ClaimStatus } from '..
 import { evaluateClaim, type CategoryForPolicy, type HistoryItem, type Violation } from '../policy/evaluate';
 import { toReceiptDto, type ReceiptDto } from '../receipts/routes';
 import { nextClaimNumber } from './numbering';
+import type { AuthContext } from '../../middleware/auth';
+import { canDecide, levelOf, type Level } from '../approvals/rules';
+import { notify, notifySubmitted } from '../notifications/service';
 import type { ClaimInput } from './schemas';
 
 export const EDITABLE: ClaimStatus[] = ['DRAFT', 'RETURNED'];
@@ -128,14 +131,14 @@ export async function updateDraft(orgId: Types.ObjectId, actorId: Types.ObjectId
   }
 }
 
-/** Approver for a newly submitted claim: the employee's manager, or else a finance user. */
-export async function firstApprover(orgId: Types.ObjectId, employeeId: Types.ObjectId): Promise<Types.ObjectId> {
+/** Approver for a newly submitted claim: the employee's manager, or else the finance step. */
+export async function firstApprover(orgId: Types.ObjectId, employeeId: Types.ObjectId): Promise<{ id: Types.ObjectId; level: Level }> {
   const employee = await User.findOne({ _id: employeeId, orgId }).lean();
   if (employee?.managerId) {
     const manager = await User.findOne({ _id: employee.managerId, orgId, status: 'active' }).lean();
-    if (manager && !manager._id.equals(employeeId) && manager.roles.some((r) => r === 'manager' || r === 'admin')) return manager._id;
+    if (manager && !manager._id.equals(employeeId) && manager.roles.some((r) => r === 'manager' || r === 'admin')) return { id: manager._id, level: 'manager' };
   }
-  return financeApprover(orgId, employeeId);
+  return { id: await financeApprover(orgId, employeeId), level: 'finance' };
 }
 
 export async function financeApprover(orgId: Types.ObjectId, employeeId: Types.ObjectId): Promise<Types.ObjectId> {
@@ -178,14 +181,15 @@ export async function submitClaim(orgId: Types.ObjectId, actorId: Types.ObjectId
     ));
   }
 
-  const approverId = await firstApprover(orgId, claim.employeeId);
+  const approver = await firstApprover(orgId, claim.employeeId);
   const updated = await Claim.findOneAndUpdate(
     { _id: id, orgId, status: { $in: EDITABLE } },
-    { $set: { status: 'SUBMITTED', submittedAt: now, currentApproverId: approverId, items } },
+    { $set: { status: 'SUBMITTED', submittedAt: now, currentApproverId: approver.id, currentLevel: approver.level, items } },
     { new: true },
-  );
+  ).lean();
   if (!updated) return; // a concurrent submit won
   await ClaimEvent.create({ orgId, claimId: id, actorId, type: 'submitted', fromStatus: claim.status, toStatus: 'SUBMITTED', at: now });
+  await notifySubmitted(orgId, updated);
 }
 
 export async function cancelClaim(orgId: Types.ObjectId, actorId: Types.ObjectId, id: Types.ObjectId, comment?: string) {
@@ -198,10 +202,19 @@ export async function cancelClaim(orgId: Types.ObjectId, actorId: Types.ObjectId
   }
   const updated = await Claim.findOneAndUpdate(
     { _id: id, orgId, status: { $in: cancellable } },
-    { $set: { status: 'CANCELLED' }, $unset: { currentApproverId: 1 } },
+    { $set: { status: 'CANCELLED' }, $unset: { currentApproverId: 1, currentLevel: 1 } },
     { new: true },
   );
   if (!updated) throw new AppError(409, 'NOT_CANCELLABLE', 'This claim changed meanwhile; reload and try again');
+  if (claim.status === 'SUBMITTED' && claim.currentApproverId) {
+    const employee = await User.findById(claim.employeeId, { name: 1 }).lean();
+    await notify(orgId, [claim.currentApproverId], {
+      type: 'claim_withdrawn',
+      title: `${employee?.name ?? 'An employee'} withdrew a claim`,
+      body: `${claim.number} “${claim.title}” no longer needs your approval.`,
+      claimId: claim._id,
+    });
+  }
   await ClaimEvent.create({ orgId, claimId: id, actorId, type: 'cancelled', fromStatus: claim.status, toStatus: 'CANCELLED', comment: comment || undefined, at: new Date() });
 }
 
@@ -232,7 +245,7 @@ function itemFieldErrors(violations: Violation[][], severity: 'hard' | 'soft') {
 
 // ---------- read models ----------
 
-export async function claimDetail(orgId: Types.ObjectId, claim: ClaimLean) {
+export async function claimDetail(orgId: Types.ObjectId, claim: ClaimLean, viewer?: AuthContext) {
   const userIds = new Set<string>([String(claim.employeeId)]);
   if (claim.currentApproverId) userIds.add(String(claim.currentApproverId));
   claim.approvals.forEach((a) => userIds.add(String(a.approverId)));
@@ -257,6 +270,9 @@ export async function claimDetail(orgId: Types.ObjectId, claim: ClaimLean) {
     purpose: claim.purpose ?? '',
     projectCode: claim.projectCode ?? '',
     status: claim.status,
+    currentLevel: levelOf(claim),
+    /** What the viewer may do as an approver right now. */
+    myActions: viewer && canDecide(viewer, claim).ok ? ['approve', 'return', 'reject'] : [],
     totalPaise: claim.totalPaise,
     currency: claim.currency,
     employee: { id: String(claim.employeeId), name: name.get(String(claim.employeeId)) ?? '' },

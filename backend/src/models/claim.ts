@@ -51,6 +51,8 @@ const claimSchema = new Schema(
     currency: { type: String, default: 'INR', enum: ['INR'] },
     approvals: { type: [approvalSchema], default: [] },
     currentApproverId: { type: Schema.Types.ObjectId, ref: 'User' },
+    /** Which approval step the claim is waiting for; any finance user can act at the finance step. */
+    currentLevel: { type: String, enum: ['manager', 'finance'] },
     submittedAt: Date,
     reimbursedAt: Date,
     reimbursementBatchId: { type: Schema.Types.ObjectId, ref: 'ReimbursementBatch' },
@@ -64,7 +66,9 @@ claimSchema.pre('validate', function () {
 });
 
 claimSchema.index({ orgId: 1, number: 1 }, { unique: true });
-claimSchema.index({ orgId: 1, status: 1, currentApproverId: 1 }); // approvals inbox
+claimSchema.index({ orgId: 1, status: 1, currentApproverId: 1 }); // manager inbox
+claimSchema.index({ orgId: 1, currentLevel: 1, submittedAt: 1 }); // finance queue
+claimSchema.index({ orgId: 1, 'approvals.approverId': 1 }); // decided by me
 claimSchema.index({ orgId: 1, employeeId: 1, createdAt: -1 }); // my claims
 claimSchema.index({ orgId: 1, departmentId: 1, submittedAt: -1 }); // budgets and reports
 

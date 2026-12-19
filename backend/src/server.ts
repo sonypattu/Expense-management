@@ -2,11 +2,13 @@ import { loadEnv } from './config/env';
 import { connectDb, disconnectDb, pingDb } from './db/connection';
 import { createApp } from './app';
 import './models'; // register schemas so indexes are built on connect
+import { backfillCurrentLevel } from './modules/approvals/service';
 
 async function main() {
   const env = loadEnv();
   await connectDb({ uri: env.MONGODB_URI, dbName: env.MONGODB_DB });
   console.log('Connected to MongoDB');
+  await backfillCurrentLevel();
 
   const app = createApp({
     checkDb: pingDb,

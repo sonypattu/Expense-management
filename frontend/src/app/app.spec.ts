@@ -51,6 +51,10 @@ describe('App', () => {
     await TestBed.inject(Router).navigateByUrl('/');
     await fixture.whenStable();
     http.expectOne('/api/v1/health').flush({ status: 'ok', db: 'ok' });
+    http.expectOne('/api/v1/notifications').flush({ unread: 2, items: [] });
+    http.match('/api/v1/approvals/inbox').forEach((r) => r.flush({ items: [], total: 3 }));
+    http.match((r) => r.url === '/api/v1/claims').forEach((r) => r.flush({ items: [], page: 1, pageSize: 1, total: 0, byStatus: {} }));
+    await new Promise((r) => setTimeout(r, 0));
     await fixture.whenStable();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -59,5 +63,7 @@ describe('App', () => {
     expect(el.querySelector('h1')?.textContent).toContain('Anita');
     expect(el.textContent).toContain('Acme Technologies (Demo)');
     expect(el.textContent).toContain('API: ok');
+    expect(el.querySelector('.bell')?.getAttribute('aria-label')).toBe('Notifications, 2 unread');
+    expect(el.querySelector('.count-pill')?.textContent).toContain('3 waiting'); // approvals count, read out as "3 waiting"
   });
 });

@@ -37,3 +37,6 @@ body {
   height: 100%;
 }
 /* You can add global styles to this file, and also import other style files */
+
+/* Notifications menu needs more room than the default 280px menu */
+.bell-menu.mat-mdc-menu-panel { max-width: 400px; max-height: 70vh; }
