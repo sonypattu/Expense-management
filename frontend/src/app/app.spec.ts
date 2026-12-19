@@ -64,6 +64,6 @@ describe('App', () => {
     expect(el.textContent).toContain('Acme Technologies (Demo)');
     expect(el.textContent).toContain('API: ok');
     expect(el.querySelector('.bell')?.getAttribute('aria-label')).toBe('Notifications, 2 unread');
-    expect(el.querySelector('.count-pill')?.textContent?.trim()).toBe('3'); // approvals waiting
+    expect(el.querySelector('.count-pill')?.textContent).toContain('3 waiting'); // approvals count, read out as "3 waiting"
   });
 });
