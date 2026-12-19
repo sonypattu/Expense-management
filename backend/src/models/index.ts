@@ -10,6 +10,7 @@ export { RefreshToken } from './refresh-token';
 export { Counter } from './counter';
 export { Notification } from './notification';
 export type { NotificationDoc } from './notification';
+export { ReimbursementBatch } from './reimbursement-batch';
 export * from './common';
 
 import { Organization } from './organization';
@@ -23,9 +24,10 @@ import { Budget } from './budget';
 import { RefreshToken } from './refresh-token';
 import { Counter } from './counter';
 import { Notification } from './notification';
+import { ReimbursementBatch } from './reimbursement-batch';
 
 /** All models, for index syncing and tenant-wide cleanup. Later milestones add the rest. */
-export const ALL_MODELS = [Organization, Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification];
+export const ALL_MODELS = [Organization, Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification, ReimbursementBatch];
 
 /** Tenant-owned models (every document has orgId). */
-export const TENANT_MODELS = [Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification];
+export const TENANT_MODELS = [Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification, ReimbursementBatch];

@@ -9,7 +9,7 @@ const notificationSchema = new Schema(
     type: {
       type: String,
       required: true,
-      enum: ['approval_requested', 'claim_approved', 'claim_rejected', 'claim_returned', 'claim_finance_approved', 'claim_withdrawn'],
+      enum: ['approval_requested', 'claim_approved', 'claim_rejected', 'claim_returned', 'claim_finance_approved', 'claim_withdrawn', 'claim_reimbursed', 'budget_alert'],
     },
     title: { type: String, required: true, maxlength: 200 },
     body: { type: String, maxlength: 500 },

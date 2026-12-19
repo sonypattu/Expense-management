@@ -16,6 +16,9 @@ import { receiptsRouter } from './modules/receipts/routes';
 import { claimsRouter } from './modules/claims/routes';
 import { approvalsRouter } from './modules/approvals/routes';
 import { notificationsRouter } from './modules/notifications/routes';
+import { reimbursementsRouter } from './modules/reimbursements/routes';
+import { budgetsRouter } from './modules/budgets/routes';
+import { reportsRouter } from './modules/reports/routes';
 
 export interface AppDeps {
   checkDb: DbCheck;
@@ -53,6 +56,9 @@ export function createApp({ checkDb, corsOrigins, logLevel = 'info', auth }: App
     api.use(claimsRouter(auth.jwtSecret));
     api.use(approvalsRouter(auth.jwtSecret));
     api.use(notificationsRouter(auth.jwtSecret));
+    api.use(reimbursementsRouter(auth.jwtSecret));
+    api.use(budgetsRouter(auth.jwtSecret));
+    api.use(reportsRouter(auth.jwtSecret));
   }
   app.use('/api/v1', api);
 
