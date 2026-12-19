@@ -183,10 +183,14 @@ describe('reimbursements, budgets and reports (MongoDB)', { skip: !uri && 'set M
       assert.ok(recipients.has(String(rahul!._id)), 'department head is told');
 
       // submitting another claim pushes it over 100%: one "over budget" alert, and no repeat warning
+      // flights have no amount limit (only a project code), so one bill can be large enough
+      const flight = await Category.findOne({ code: 'FLIGHT' }).lean();
       const cab = await Category.findOne({ code: 'CAB' }).lean();
       const r = await request(app).post('/api/v1/receipts').set(as('sneha')).attach('file', Buffer.concat([PNG, Buffer.from(`b${++n}`)]), 'r.png');
-      const draft = await request(app).post('/api/v1/claims').set(as('sneha')).send({ title: 'Cabs', items: [{ categoryId: String(cab!._id), merchant: 'CityRide', expenseDate: today(), amountPaise: Math.ceil(used * 0.2) + 100, receiptIds: [r.body.id] }] });
-      await request(app).post(`/api/v1/claims/${draft.body.id}/submit`).set(as('sneha')).expect(200);
+      const draft = await request(app).post('/api/v1/claims').set(as('sneha')).send({ title: 'Client visit flights', projectCode: 'ACME-HYD-02', items: [{ categoryId: String(flight!._id), merchant: 'SkyLine Airways', expenseDate: today(), amountPaise: Math.ceil(used * 0.2) + 100, receiptIds: [r.body.id] }] });
+      assert.equal(draft.status, 201, JSON.stringify(draft.body));
+      const submitted = await request(app).post(`/api/v1/claims/${draft.body.id}/submit`).set(as('sneha'));
+      assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
       const over = await Notification.find({ type: 'budget_alert', title: /is over its/ }).lean();
       assert.ok(over.length >= 1);
       const countAfter = await Notification.countDocuments({ type: 'budget_alert' });
@@ -194,7 +198,8 @@ describe('reimbursements, budgets and reports (MongoDB)', { skip: !uri && 'set M
       // another submission does not repeat either alert
       const r2 = await request(app).post('/api/v1/receipts').set(as('sneha')).attach('file', Buffer.concat([PNG, Buffer.from(`b${++n}`)]), 'r.png');
       const d2 = await request(app).post('/api/v1/claims').set(as('sneha')).send({ title: 'More cabs', items: [{ categoryId: String(cab!._id), merchant: 'CityRide', expenseDate: today(), amountPaise: 30_000, receiptIds: [r2.body.id] }] });
-      await request(app).post(`/api/v1/claims/${d2.body.id}/submit`).set(as('sneha')).expect(200);
+      const s2 = await request(app).post(`/api/v1/claims/${d2.body.id}/submit`).set(as('sneha'));
+      assert.equal(s2.status, 200, JSON.stringify(s2.body));
       assert.equal(await Notification.countDocuments({ type: 'budget_alert' }), countAfter);
     });
   });
