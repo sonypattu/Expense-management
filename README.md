@@ -9,9 +9,9 @@ see where the company's money goes, with a full audit trail.
 
 > **Status: in active development.** Built so far: company sign-up, secure authentication, users,
 > departments and roles, **expense claims with receipts and live policy checks**, the **two-step
-> approval workflow with notifications**, categories and policies, the MongoDB data model, a seeded
-> demo company, Docker setup and CI. Reimbursements, budgets, reports and all AI features are
-> **designed but not built yet**; they are listed
+> approval workflow with notifications**, **reimbursement batches, department budgets and spend
+> reports**, categories and policies, the MongoDB data model, a seeded demo company, Docker setup
+> and CI. Card statement import and all AI features are **designed but not built yet**; they are listed
 > under [Planned](#planned) and in the [Roadmap](#roadmap). The full design is in
 > [docs/SPEC.md](docs/SPEC.md).
 
@@ -66,6 +66,25 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
 - **Notifications**: a bell with an unread count tells approvers when claims arrive and employees
   when their claim is approved, returned or rejected; the Approvals menu shows how many are waiting.
 
+### Reimbursements, budgets and reports
+- **Reimbursements** (finance): claims with final approval wait in **Ready to pay**, grouped by
+  employee. Finance selects people and creates a **payout batch** (`PAY-2026-0001`), downloads a
+  **payout CSV** for the bank or payroll team, then **marks it as paid** with the bank reference
+  (UTR). That marks every claim as reimbursed and notifies each employee. A claim can only be in
+  one batch, even if two people create batches at the same time; an unpaid batch can be deleted.
+- **Budgets** (finance sets them; managers see their own departments): a monthly budget per
+  department, showing **spent** (approved by finance) and **waiting** (still being approved)
+  against it, with a usage bar and a clear state (on track, 80% or more used, over budget). Budgets
+  can be edited inline or copied from the previous month. **Alerts** go to finance and the
+  department head once when a department reaches 80% and again at 100%.
+- **Reports** (finance sees the whole company; managers see their team): this month, last month,
+  this quarter, last 3 months or this financial year (April to March); approved spend only or
+  including pending claims. Shows totals, reimbursed vs awaiting payment, average time to approve
+  and the share of bills over a policy limit, with charts by month, category, department, top
+  spenders and top merchants. Every chart has a table view and the data exports as a CSV.
+- Spend is counted by **bill date** in Indian time, so a bill dated 31 March falls in that month
+  and financial year whatever time it was submitted.
+
 ### Companies, users and roles
 - **Company sign-up**: anyone can create a company account and becomes its first admin.
 - **Invitations**: admins invite users and get a shareable invitation link; invitees set their own
@@ -113,7 +132,7 @@ being typed, on submit, and later at each approval and from AI tools.
   an append-only claim audit trail (`claim_events`). Amounts are stored as whole paise, so there
   are no rounding errors in money.
 - `npm run seed` creates a fictional demo company with three departments, ten expense categories
-  with policies, monthly budgets and about three months of claims in every workflow state. The
+  with policies, monthly budgets, about three months of claims in every workflow state and paid payout batches. The
   sign-in page has one-click demo logins for each role.
 
 ### Engineering quality
@@ -125,12 +144,10 @@ being typed, on submit, and later at each approval and from AI tools.
 
 ## Planned
 
-These are designed in [docs/SPEC.md](docs/SPEC.md) and **not implemented yet**. The web app already
-shows their pages as "coming soon" placeholders.
+These are designed in [docs/SPEC.md](docs/SPEC.md) and **not implemented yet**.
 
-### Finance (M5 and M6)
-- Reimbursement batches with a CSV payout export, department budgets with 80% and 100% alerts,
-  spend reports, and corporate card statement import with automatic matching.
+### Card statements (M6)
+- Corporate card statement import with automatic matching of card transactions to claims.
 
 ### AI features (A1 to A6)
 No AI or LLM code is in the repository yet. The data model and policy engine are designed so these
@@ -186,8 +203,8 @@ and refreshes it when it expires.
 | M2 | Company sign-up, login, invitations, users, departments, roles | ✅ Done |
 | M3 | Categories and policies screens, claims with receipts | ✅ Done |
 | M4 | Approval workflow, approvals inbox, notifications | ✅ Done |
-| M5 | Reimbursements, budgets, dashboards and reports | ⏳ Next |
-| M6 | Corporate card statement import and matching | Planned |
+| M5 | Reimbursements, budgets, dashboards and reports | ✅ Done |
+| M6 | Corporate card statement import and matching | ⏳ Next |
 | M7 | Deployment to Render and Atlas | Planned |
 | A1–A6 | AI features listed above | Planned |
 

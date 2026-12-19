@@ -155,8 +155,9 @@ budgets      { _id, orgId, departmentId, categoryId?, period: { type: 'month'|'q
 card_transactions { _id, orgId, cardLast4, holderUserId?, txnDate, merchant, amountPaise,
                importId, matchedClaimId?, matchedItemId?, status: 'unmatched'|'matched'|'ignored' }
 
-reimbursement_batches { _id, orgId, number, claimIds, totalPaise, status: 'draft'|'paid',
-               paidAt?, paymentReference?, createdBy }
+reimbursement_batches { _id, orgId, number, claimIds, claimCount, employeeCount, totalPaise,
+               status: 'draft'|'paid', paidAt?, paidBy?, paymentReference?, note, createdBy }
+                                                                // number PAY-YYYY-NNNN, unique per org
 
 notifications { _id, orgId, userId, type, title, body, link, readAt? }
 
@@ -199,9 +200,9 @@ Authorisation is role-based and every handler scopes by the caller's `orgId`.
 | POST / GET | /receipts, /receipts/:id | user | Upload (JPEG/PNG/PDF ≤ 5 MB) / download (authorised) |
 | GET | /approvals/inbox | manager, finance | Pending items for the caller |
 | CRUD | /reimbursements | finance | Batches; `POST /:id/mark-paid`; `GET /:id/export.csv` |
-| CRUD | /budgets; GET /budgets/summary?period= | finance (manager read own dept) | Budgets with spent/committed |
+| GET / PUT / POST | /budgets/summary?month=, /budgets, /budgets/copy | finance (managers read their departments) | Monthly budgets with spent/committed; copy from the previous month |
 | POST | /card-transactions/import, /:id/match, /:id/ignore | finance | Card statements |
-| GET | /reports/spend?groupBy=category|department|employee|month&from&to | finance, manager | Analytics |
+| GET | /reports/summary, /reports/spend?groupBy=month|category|department|employee|merchant, /reports/spend.csv | finance, manager (own team) | Analytics and CSV export |
 | GET / POST | /notifications, /notifications/:id/read | user | In-app notifications |
 
 Errors: `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "fields": {...} } }`
@@ -312,6 +313,11 @@ AI guardrails (apply to every feature):
 | 2026-12-19 | Four-eyes rule: the person who approved as manager cannot give the final finance approval in the same round |
 | 2026-12-19 | Policy is re-checked before every approval, measuring bill age at submission time |
 | 2026-12-19 | Notifications are stored in MongoDB and polled every minute; WebSocket push comes with the real-time AI milestone |
+| 2026-12-19 | Budgets are monthly per department for Phase 1 (category and quarterly budgets later); usage counts bills by bill date in IST |
+| 2026-12-19 | Budget alerts at 80% and 100% are sent once per department per month, to finance users and the department head; changing the budget resets them |
+| 2026-12-19 | A payout batch reserves its claims when it is created, so a claim can never be in two batches; only unpaid batches can be deleted |
+| 2026-12-19 | Payout files are CSV with a BOM (opens correctly in Excel), RFC 4180 quoting and formula-injection protection |
+| 2026-12-19 | Reports: finance sees the whole company, managers see their direct reports and themselves; dates use the Indian financial year (April to March) |
 
 ## 14. Open questions
 

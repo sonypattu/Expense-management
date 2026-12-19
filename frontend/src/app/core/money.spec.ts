@@ -4,7 +4,8 @@ import { ruleSummary } from '../pages/settings/categories-page';
 describe('money helpers', () => {
   it('formats paise as rupees with Indian digit grouping', () => {
     expect(formatInr(15000000)).toBe('₹1,50,000');
-    expect(formatInr(149950)).toBe('₹1,499.5');
+    expect(formatInr(149950)).toBe('₹1,499.50');
+    expect(formatInr(-2250000)).toBe('-₹22,500');
     expect(formatInr(null)).toBe('—');
   });
 

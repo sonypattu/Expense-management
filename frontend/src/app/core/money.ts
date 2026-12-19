@@ -1,9 +1,10 @@
-const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const whole = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+const withPaise = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** ₹1,50,000 style (Indian digit grouping). Amounts are stored as whole paise. */
+/** ₹1,50,000 or ₹1,499.50 (Indian digit grouping; paise shown only when there are any). Amounts are stored as whole paise. */
 export function formatInr(paise: number | null | undefined): string {
   if (paise == null) return '—';
-  return inr.format(paise / 100);
+  return (paise % 100 === 0 ? whole : withPaise).format(paise / 100);
 }
 
 /** "1,499.50" or 1499.5 (rupees) → 149950 paise; null for empty or invalid input. */
