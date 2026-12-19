@@ -406,6 +406,7 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
           totalPaise: items.reduce((s, it) => s + (it.amountPaise as number), 0),
           approvals,
           currentApproverId,
+          currentLevel: status === 'SUBMITTED' ? (managerStage ? 'manager' : 'finance') : status === 'MANAGER_APPROVED' ? 'finance' : undefined,
           submittedAt: status === 'DRAFT' ? undefined : submittedAt,
           reimbursedAt,
           createdAt,
