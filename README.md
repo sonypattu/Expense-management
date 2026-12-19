@@ -1,15 +1,18 @@
 # Expense Management
 
-**A corporate expense and spend management platform for Indian businesses, built on the MEAN
-stack and designed to become AI-first.**
+**A multi-tenant corporate expense and spend management platform for Indian businesses, built on
+the MEAN stack (MongoDB, Express, Angular, Node.js) with TypeScript end to end.**
 
-Employees submit expense claims with receipts in under a minute. Managers approve them with
-policy issues already highlighted. Finance teams verify, reimburse in batches, control department
-budgets and see where the company's money goes, all in one place with a full audit trail.
+The goal: employees submit expense claims with receipts in under a minute, managers approve them
+with policy issues already highlighted, and finance teams reimburse, control department budgets and
+see where the company's money goes, with a full audit trail.
 
-> **Status:** in active development. The product spec is complete ([docs/SPEC.md](docs/SPEC.md)),
-> and the project foundation is in place: API, web app, MongoDB data model, policy engine, demo
-> company and CI. See [Roadmap](#roadmap).
+> **Status: in active development.** Built so far: company sign-up, secure authentication, users,
+> departments and roles, **expense claims with receipts and live policy checks**, categories and
+> policies, the MongoDB data model, a seeded demo company, Docker setup and CI. Approvals,
+> reimbursements, budgets and all AI features are **designed but not built yet**; they are listed
+> under [Planned](#planned) and in the [Roadmap](#roadmap). The full design is in
+> [docs/SPEC.md](docs/SPEC.md).
 
 ---
 
@@ -23,49 +26,52 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
   month end.
 - Nobody can easily answer *"Where is our money going?"*
 
-## What it does
+## What works today
 
-### For employees
-- Create a claim with one or more bills: merchant, date, amount, category, project.
-- Upload receipt photos or PDFs (up to 5 MB each); uploading the same receipt twice is flagged.
-- See policy warnings **while filling in the claim**, not after it's rejected.
-- Track every claim from submitted to reimbursed, with its full history; withdraw it until the manager approves.
+### Expense claims
+- **My claims**: totals waiting for approval, approved and reimbursed; filters for open, drafts,
+  returned and reimbursed claims; who each claim is currently with.
+- **Claim form**: any number of bills, receipt photos or PDFs (up to 5 MB each) with thumbnails and
+  a viewer, and **policy warnings while typing**: problems that block submission in red, bills over
+  a limit in amber with a justification box.
+- **Submission**: claims go to the employee's manager, or straight to finance for people without
+  one. The rules are checked again on the server at submit time.
+- **Returned claims** show the approver's comment and can be fixed and resubmitted; claims can be
+  withdrawn until a manager approves them; drafts that were never submitted can be deleted.
+- **Claim history**: every step is recorded in an append-only audit trail and shown on the claim.
+- **Duplicate receipts**: uploading a receipt that already exists anywhere in the company is
+  flagged, with the earlier claim and uploader.
+- **Categories and policies** (finance): per-bill, daily and monthly limits, receipt thresholds,
+  bill age, project codes and blocked categories; categories are archived, never deleted.
 
-### For managers
-- An approvals inbox showing each claim's policy violations at a glance.
-- Approve, reject, or return a claim for changes, with comments.
-- See their team's spend and their department's budget.
+### Companies, users and roles
+- **Company sign-up**: anyone can create a company account and becomes its first admin.
+- **Invitations**: admins invite users and get a shareable invitation link; invitees set their own
+  password. Admins can issue a new link if one expires.
+- **Users and departments admin** (Angular Material screens): create, edit and disable users;
+  assign roles (admin, finance, manager, employee), departments and reporting managers.
+- **Safeguards**: reporting loops are rejected, at least one admin always remains, and disabled
+  users are signed out everywhere.
+- **Role-based navigation**: the web app shows each role only the pages it can use, and the API
+  enforces the same rules on every endpoint.
+- **Multi-tenancy**: every company-owned document carries its organisation id, and every query is
+  scoped to the signed-in user's company.
 
-### For finance
-- Final approval and **reimbursement batches**, with a payout file export (CSV).
-- **Department budgets** by month or quarter: spent, committed and remaining, with alerts at 80%
-  and 100%.
-- **Spend reports** by category, department, employee and month, plus top merchants and policy
-  violation rates.
-- **Corporate card statement import**, with card transactions matched automatically to claims.
-- Configure expense categories and the **policy rules** behind them.
+### Authentication and security
+- Passwords hashed with bcrypt.
+- Short-lived JWT access tokens kept only in memory in the browser.
+- Refresh tokens in an httpOnly, SameSite=Strict cookie, stored hashed and rotated on every use;
+  reusing an old one ends all of that user's sessions (stolen-token detection).
+- Sign-in, sign-up and invitation endpoints are rate-limited; unknown emails and wrong passwords
+  get the same response.
+- Every request body validated with zod; Helmet security headers; secrets redacted from logs.
+- Receipts checked by their actual file content (not the name), stored in MongoDB GridFS, and
+  served only to the employee, their manager and finance.
+- No secrets in the repository.
 
-### For administrators
-- Company sign-up, user invites (shareable invitation links), departments, roles and reporting lines.
-- Safeguards: no reporting loops, at least one admin always remains, disabled users are signed out everywhere.
-- Each company's data is fully isolated from every other company's.
-
-## How a claim flows
-
-```
- Draft ──► Submitted ──► Manager approved ──► Finance approved ──► Reimbursed
-   ▲            │                │
-   └─ Returned ─┴─── Rejected ◄──┘
-```
-
-- Employees can never approve their own claims.
-- Claims from employees without a manager go straight to finance.
-- Every step is recorded in an audit trail: who did what, when, and why.
-
-## Policy engine
-
-Finance sets rules per expense category, and the platform checks every claim against them on
-save, on submit and at each approval:
+### Policy engine
+A pure TypeScript module (`backend/src/modules/policy/evaluate.ts`) that checks claim line items
+against per-category rules and returns hard (blocking) or soft (justification needed) violations:
 
 | Rule | Example |
 |---|---|
@@ -73,67 +79,91 @@ save, on submit and at each approval:
 | Limit per day or month | Mobile: up to ₹1,000 per month |
 | Receipt required above an amount | Receipts needed for bills over ₹500 |
 | Blocked categories | Alcohol is not reimbursable |
-| Maximum bill age | Bills older than 60 days can't be claimed |
+| Maximum bill age, no future dates | Bills older than 60 days can't be claimed |
 | Project required | Client travel must name a project |
 
-Hard rules block submission. Soft rules let the employee submit with a written justification,
-which approvers see next to the bill.
+Day and month limits use Indian Standard Time and count the employee's other submitted, approved
+and reimbursed claims. It has no database access, so the same code runs on save, while the claim is
+being typed, on submit, and later at each approval and from AI tools.
 
-## AI features (Phase 2)
+### Data model and demo company
+- Mongoose schemas for organisations, users, departments, categories, budgets, claims, receipts and
+  an append-only claim audit trail (`claim_events`). Amounts are stored as whole paise, so there
+  are no rounding errors in money.
+- `npm run seed` creates a fictional demo company with three departments, ten expense categories
+  with policies, monthly budgets and about three months of claims in every workflow state. The
+  sign-in page has one-click demo logins for each role.
 
-The data model is built so that AI can be added without redesign. Each feature shows one AI
-technique applied to a real business problem:
+### Engineering quality
+- **Tests**: Jest unit tests and Supertest API tests, integration tests against a real MongoDB on
+  Node's test runner, and Vitest tests for the Angular app.
+- **CI**: GitHub Actions runs lint, type checks, build, seed scripts, unit tests and MongoDB
+  integration tests (with a MongoDB service container) on every pull request.
+- **Docker**: `docker compose up --build` runs MongoDB, the API and the nginx-served web app.
 
-| Feature | What the user sees | Technique |
+## Planned
+
+These are designed in [docs/SPEC.md](docs/SPEC.md) and **not implemented yet**. The web app already
+shows their pages as "coming soon" placeholders.
+
+### Approvals and finance (M4 to M6)
+- Approvals inbox for managers and finance, with policy issues and justifications next to each
+  bill; approve, reject or return with comments; notifications. The full workflow:
+
+  ```
+   Draft ──► Submitted ──► Manager approved ──► Finance approved ──► Reimbursed
+     ▲            │                │
+     └─ Returned ─┴─── Rejected ◄──┘
+  ```
+
+  Employees can never approve their own claims; claims from employees without a manager go
+  straight to finance.
+- Reimbursement batches with a CSV payout export, department budgets with 80% and 100% alerts,
+  spend reports, and corporate card statement import with automatic matching.
+
+### AI features (A1 to A6)
+No AI or LLM code is in the repository yet. The data model and policy engine are designed so these
+can be added without redesign:
+
+| Feature | What the user will see | Technique |
 |---|---|---|
-| **Receipt reading** | Upload a photo of a bill and the claim fills itself in: merchant, date, amount, GST and category | LLM with vision, structured output |
-| **Policy assistant** | Ask *"Can I claim a cab to the airport at 11 pm?"* and get an answer that quotes the clause from the company policy | RAG with MongoDB Atlas Vector Search |
-| **Finance copilot** | Ask *"Which departments are over budget this quarter, and which claims caused it?"* | LangChain agent calling the platform's own APIs as tools |
-| **MCP server** | Use the platform from Claude Desktop or any MCP client: list pending approvals, explain a violation, pull a spend report | Model Context Protocol |
-| **Anomaly detection** | Duplicate receipts, bills split to stay under limits, and unusual weekend spending are flagged for approvers | Rules and statistics, with LLM explanations |
-| **Real-time alerts** | Instant approval requests, decisions and budget alerts | WebSockets |
+| Receipt reading | Upload a photo of a bill and the claim fills itself in: merchant, date, amount, GST and category | LLM with vision, structured output |
+| Policy assistant | Ask *"Can I claim a cab to the airport at 11 pm?"* and get an answer quoting the company policy | RAG with MongoDB Atlas Vector Search |
+| Finance copilot | Ask *"Which departments are over budget this quarter, and why?"* | LLM agent calling the platform's own APIs as tools |
+| MCP server | Use the platform from Claude Desktop or any MCP client | Model Context Protocol |
+| Anomaly detection | Duplicate receipts and bills split to stay under limits are flagged for approvers | Rules and statistics, with LLM explanations |
+| Real-time alerts | Instant approval requests and budget alerts | WebSockets |
 
-**AI guardrails:** AI recommends and people decide. No claim is approved, rejected or paid by
-AI. The AI only sees the signed-in user's own company data, and every number in an AI answer
-comes from a database query, not from the model.
+Planned guardrails: AI recommends and people decide. No claim is approved, rejected or paid by AI,
+the AI only sees the signed-in user's own company data, and every number in an AI answer comes
+from a database query.
 
 ## Tech stack
 
-| Layer | Technology |
-|---|---|
-| Frontend | Angular 22, Angular Material |
-| Backend | Node.js 22, Express 5, TypeScript, zod validation |
-| Database | MongoDB Atlas with Mongoose; GridFS for receipts; Atlas Vector Search for AI |
-| AI (Phase 2) | Claude or OpenAI APIs (or a local model via Ollama), LangChain.js, MCP TypeScript SDK |
-| Quality | Jest, Supertest and Vitest tests; ESLint; GitHub Actions CI on every pull request |
-| Hosting | Render (API and web app) and MongoDB Atlas, on free tiers for demos |
+| Layer | In use today | Planned |
+|---|---|---|
+| Frontend | Angular 22 (standalone components, signals), Angular Material | |
+| Backend | Node.js 22, Express 5, TypeScript, zod, JWT, bcrypt, Helmet, pino | WebSockets |
+| Database | MongoDB (local or Atlas) with Mongoose, GridFS for receipts | Atlas Vector Search |
+| AI | | Claude or OpenAI APIs (or a local model via Ollama), LangChain.js, MCP TypeScript SDK |
+| Quality | Jest, Supertest, Node test runner, Vitest, ESLint, GitHub Actions | |
+| Delivery | Docker Compose, nginx | Hosting on Render and MongoDB Atlas |
 
 ## Architecture
 
 ```
 Browser ──► Web app (Angular, served by nginx)
-               └── /api ──► API (Node.js + Express) ──► MongoDB Atlas
-                                                         ├── data
-                                                         ├── receipts (GridFS)
-                                                         └── vector search (AI)
+               └── /api ──► API (Node.js + Express) ──► MongoDB
 ```
 
-The browser only talks to one address, so login cookies stay secure and no cross-origin setup is
-needed in production.
+The browser talks to one address, and nginx forwards `/api` to the API, so the refresh-token
+cookie stays SameSite=Strict and no cross-origin setup is needed in production.
 
-## Security and compliance
-
-- Passwords hashed with bcrypt. Short-lived access tokens kept only in memory in the browser.
-  Refresh tokens live in an httpOnly, SameSite=Strict cookie, are stored hashed, and rotate on every
-  use; reusing an old one ends all of that user's sessions (stolen-token detection).
-- Sign-in, sign-up and invitation endpoints are rate-limited; unknown emails and wrong passwords get
-  the same response.
-- Role-based access control, with tenant isolation enforced in one shared data layer.
-- Every input validated. Uploads checked by their actual file content (not the name), limited to
-  5 MB, stored in MongoDB GridFS, and served only to the employee, their manager and finance.
-- Append-only audit trail for every claim.
-- Amounts stored as whole paise, so there are no rounding errors in money.
-- No secrets in the repository.
+The API is organised by module (`auth`, `users`, `departments`, `categories`, `policy`, `claims`,
+`receipts`) under
+`backend/src/modules`, with shared Mongoose models in `backend/src/models`. The Angular app uses
+lazy-loaded routes, route guards per role, and an HTTP interceptor that attaches the access token
+and refreshes it when it expires.
 
 ## Roadmap
 
@@ -141,14 +171,14 @@ needed in production.
 |---|---|---|
 | M0 | Product and technical spec | ✅ Done |
 | M1 | Project scaffold: API, web app shell, CI | ✅ Done |
-| M1b | Switch the database layer to MongoDB Atlas; seed a demo company | ✅ Done |
-| M2 | Company sign-up, login, users, departments, roles | ✅ Done |
-| M3 | Categories, policy engine, claims with receipts | ✅ Done |
-| M4 | Approval workflow, audit trail, approvals inbox, notifications | ⏳ Next |
+| M1b | MongoDB data model, policy engine, demo company seed | ✅ Done |
+| M2 | Company sign-up, login, invitations, users, departments, roles | ✅ Done |
+| M3 | Categories and policies screens, claims with receipts | ✅ Done |
+| M4 | Approval workflow, approvals inbox, notifications | ⏳ Next |
 | M5 | Reimbursements, budgets, dashboards and reports | Planned |
 | M6 | Corporate card statement import and matching | Planned |
 | M7 | Deployment to Render and Atlas | Planned |
-| A1–A6 | AI features: receipt reading, policy assistant, finance copilot, MCP server, anomaly detection, real-time alerts | Planned |
+| A1–A6 | AI features listed above | Planned |
 
 ## Getting started
 
