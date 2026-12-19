@@ -11,6 +11,9 @@ import { AuthService, type AuthConfig } from './modules/auth/service';
 import { authRouter } from './modules/auth/routes';
 import { usersRouter } from './modules/users/routes';
 import { departmentsRouter } from './modules/departments/routes';
+import { categoriesRouter } from './modules/categories/routes';
+import { receiptsRouter } from './modules/receipts/routes';
+import { claimsRouter } from './modules/claims/routes';
 
 export interface AppDeps {
   checkDb: DbCheck;
@@ -43,6 +46,9 @@ export function createApp({ checkDb, corsOrigins, logLevel = 'info', auth }: App
     api.use(authRouter({ service, jwtSecret: auth.jwtSecret, cookieSecure: auth.cookieSecure, rateLimitPerMin: auth.rateLimitPerMin }));
     api.use(usersRouter(auth.jwtSecret, service));
     api.use(departmentsRouter(auth.jwtSecret));
+    api.use(categoriesRouter(auth.jwtSecret));
+    api.use(receiptsRouter(auth.jwtSecret));
+    api.use(claimsRouter(auth.jwtSecret));
   }
   app.use('/api/v1', api);
 
