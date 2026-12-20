@@ -8,7 +8,7 @@ import type { InboxClaim } from '../../core/claims.api';
 
 const wait = () => new Promise((r) => setTimeout(r, 0));
 const claim = (id: string, over: Partial<InboxClaim> = {}): InboxClaim => ({
-  id, number: `EXP-2026-0000${id}`, title: `Claim ${id}`, status: 'SUBMITTED', totalPaise: 100000, itemCount: 1, firstExpenseDate: null,
+  id, number: `EXP-2026-0000${id}`, title: `Claim ${id}`, status: 'SUBMITTED', totalPaise: 100000, reimbursablePaise: 100000, itemCount: 1, firstExpenseDate: null,
   softViolations: 0, hardViolations: 0, currentApproverName: 'Rahul Mehta', submittedAt: new Date(Date.now() - 4 * 86_400_000).toISOString(),
   createdAt: '', employee: { id: 'e', name: 'Sneha Iyer' }, departmentName: 'Engineering', level: 'manager', ...over,
 });

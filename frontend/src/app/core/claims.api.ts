@@ -100,6 +100,8 @@ export interface ClaimSummary {
   title: string;
   status: ClaimStatus;
   totalPaise: number;
+  /** Own-money part, paid back to the employee; 0 when every bill was on the company card. */
+  reimbursablePaise: number;
   itemCount: number;
   firstExpenseDate: string | null;
   softViolations: number;
@@ -127,7 +129,8 @@ export interface ClaimList {
   page: number;
   pageSize: number;
   total: number;
-  byStatus: Partial<Record<ClaimStatus, { count: number; totalPaise: number }>>;
+  /** Per status: claims, their total, the own-money part, and how many were paid entirely on the company card. */
+  byStatus: Partial<Record<ClaimStatus, { count: number; totalPaise: number; reimbursablePaise: number; cardOnly: number }>>;
 }
 
 export interface ClaimItemInput {

@@ -13,7 +13,7 @@
       @if (claim(); as c) {
         <div class="meta">
           <span>{{ c.number }}</span>
-          <app-claim-status [status]="c.status" />
+          <app-claim-status [status]="c.status" [reimbursablePaise]="c.reimbursablePaise" />
           @if (!isOwner()) { <span>· {{ c.employee.name }}</span> }
           @if (c.currentApprover) { <span>· with {{ c.currentApprover.name }}</span> }
         </div>

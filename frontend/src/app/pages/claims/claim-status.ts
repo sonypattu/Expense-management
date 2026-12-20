@@ -15,7 +15,7 @@ export const STATUS_LABELS: Record<ClaimStatus, string> = {
 /** Coloured status pill; the text always carries the meaning, colour only supports it. */
 @Component({
   selector: 'app-claim-status',
-  template: `<span class="pill" [class]="'pill ' + status().toLowerCase()">{{ label() }}</span>`,
+  template: `<span class="pill" [class]="'pill ' + (paidByCard() ? 'reimbursed' : status().toLowerCase())">{{ label() }}</span>`,
   styles: `
     .pill { display: inline-block; padding: 2px 10px; border-radius: 12px; font: var(--mat-sys-label-medium); white-space: nowrap; }
     .draft { background: var(--mat-sys-surface-container-high); color: var(--mat-sys-on-surface-variant); }
@@ -29,5 +29,8 @@ export const STATUS_LABELS: Record<ClaimStatus, string> = {
 })
 export class ClaimStatusPill {
   readonly status = input.required<ClaimStatus>();
-  protected label = () => STATUS_LABELS[this.status()];
+  /** Own-money part of the claim; when it is 0 an approved claim is finished (the card already paid). */
+  readonly reimbursablePaise = input<number | null>(null);
+  protected paidByCard = () => this.status() === 'FINANCE_APPROVED' && this.reimbursablePaise() === 0;
+  protected label = () => (this.paidByCard() ? 'Approved, paid by card' : STATUS_LABELS[this.status()]);
 }
