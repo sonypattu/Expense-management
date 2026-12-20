@@ -205,7 +205,7 @@ from a database query.
 | Database | MongoDB (local or Atlas) with Mongoose, GridFS for receipts | Atlas Vector Search |
 | AI | | Claude or OpenAI APIs (or a local model via Ollama), LangChain.js, MCP TypeScript SDK |
 | Quality | Jest, Supertest, Node test runner, Vitest, ESLint, GitHub Actions | |
-| Delivery | Docker Compose, nginx | Hosting on Render and MongoDB Atlas |
+| Delivery | Docker (one production image), Render Blueprint, MongoDB Atlas, Docker Compose for local | |
 
 ## Architecture
 
@@ -235,8 +235,8 @@ and refreshes it when it expires.
 | M4 | Approval workflow, approvals inbox, notifications | ✅ Done |
 | M5 | Reimbursements, budgets, dashboards and reports | ✅ Done |
 | M6 | Corporate card statement import and matching | ✅ Done |
-| M7 | Deployment to Render and Atlas | ⏳ Next |
-| A1–A6 | AI features listed above | Planned |
+| M7 | Deployment to Render and Atlas | ✅ Done |
+| A1–A6 | AI features listed above | ⏳ Next |
 
 ## Getting started
 
@@ -322,6 +322,14 @@ and an unassigned card.
 | backend | `npm run db:indexes` | Sync database indexes with the schemas |
 | frontend | `npm test` / `npm run build` | Tests / production build |
 
+### Deploy your own copy (Render + Atlas, free)
+
+The repository is ready for Render: `render.yaml` deploys one free web service that runs the API
+and serves the web app on the same address, with the demo company seeded and reset daily.
+**[docs/DEPLOY.md](docs/DEPLOY.md)** walks through it step by step (about 15 minutes): an Atlas
+database user, network access, then
+[render.com/deploy?repo=https://github.com/sonypattu/Expense-management](https://render.com/deploy?repo=https://github.com/sonypattu/Expense-management).
+
 ### With Docker (optional)
 
 `docker compose up --build` starts MongoDB, the API (with the demo company) and the web app.
@@ -339,6 +347,7 @@ Then open http://localhost:8080.
 
 ## Documentation
 
+- [docs/DEPLOY.md](docs/DEPLOY.md): deploying to Render and MongoDB Atlas
 - [docs/SPEC.md](docs/SPEC.md): full product and technical specification, covering scope,
   workflow, data model, API, security, architecture, AI design and milestones.
 

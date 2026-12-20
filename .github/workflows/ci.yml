@@ -97,3 +97,44 @@ jobs:
         run: docker compose logs
       - if: always()
         run: docker compose down -v
+
+  # The exact image Render deploys (root Dockerfile): web app + API on one origin.
+  production-image:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the production image
+        run: docker build -t expense-prod .
+      - name: Start MongoDB and the app like Render does
+        run: |
+          docker network create prod
+          docker run -d --name db --network prod mongo:8
+          docker run -d --name app --network prod -p 3000:3000 \
+            -e MONGODB_URI=mongodb://db:27017/expense -e JWT_SECRET=ci-only-secret-ci-only-secret-ci-only-1234 \
+            -e DEMO_LOGIN_ENABLED=true -e DEMO_DAILY_RESET=true -e RENDER_EXTERNAL_URL=http://localhost:3000 expense-prod
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/v1/health | grep -q '"db":"ok"'; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:3000/api/v1/health
+      - name: Web app, deep links, caching and security headers
+        run: |
+          curl -fsS http://localhost:3000/ | grep -q '<app-root>'
+          curl -fsS -H 'Accept: text/html' http://localhost:3000/cards | grep -q '<app-root>'
+          curl -fsSI http://localhost:3000/ | grep -qi "content-security-policy: .*script-src 'self'"
+          js=$(curl -fsS http://localhost:3000/ | grep -o 'main-[A-Z0-9]*\.js' | head -1)
+          curl -fsSI "http://localhost:3000/$js" | grep -qi 'cache-control: .*immutable'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/v1/nope)" = 404
+      - name: Demo company seeded; sign in and use the API
+        run: |
+          token=$(curl -fsS -X POST http://localhost:3000/api/v1/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"anita.rao@acme.example","password":"Demo@12345"}' | jq -r .accessToken)
+          test -n "$token" && test "$token" != null
+          curl -fsS http://localhost:3000/api/v1/card-transactions/summary -H "Authorization: Bearer $token" | jq -e '.matched.count > 0'
+          curl -fsS http://localhost:3000/api/v1/auth/demo-accounts | jq -e '.accounts | length == 8'
+      - if: failure()
+        run: docker logs app
+      - if: always()
+        run: docker rm -f app db || true
+

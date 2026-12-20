@@ -329,6 +329,10 @@ AI guardrails (apply to every feature):
 | 2026-12-20 | Duplicate charges are detected by card, date, amount, merchant and reference (plus position among identical rows), so re-uploading a statement is safe |
 | 2026-12-20 | Automatic matching needs the exact amount within 3 days, on a submitted claim of the cardholder; ties are left for finance. Drafts and returned claims are not matched |
 | 2026-12-20 | Card links are released when a bill's amount, date or payment changes, or the claim is rejected or withdrawn |
+| 2026-12-20 | Production runs as one Render web service: the API serves the built web app on the same origin (no CORS, first-party refresh cookie), from one Docker image |
+| 2026-12-20 | Strict CSP (scripts from our origin only); Angular critical-CSS inlining is off because it needs an inline event handler |
+| 2026-12-20 | The public demo seeds itself on start and resets the demo company daily at 3 AM IST (also on start-up if older than a day, since free instances sleep) |
+| 2026-12-20 | Atlas allows 0.0.0.0/0 because Render's free plan has no static IPs; the app uses its own database user limited to readWrite on `expense` |
 
 ## 14. Open questions
 

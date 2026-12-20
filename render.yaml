@@ -1,0 +1,28 @@
+# Render Blueprint: one free web service running the web app and the API together.
+# Deploy: https://render.com/deploy?repo=https://github.com/sonypattu/Expense-management
+# Render asks for the values marked sync: false (your MongoDB Atlas connection string).
+services:
+  - type: web
+    name: expense-manager
+    runtime: docker
+    plan: free
+    region: singapore # closest Render region to India
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: true # redeploys when main changes
+    envVars:
+      - key: MONGODB_URI
+        sync: false # paste the Atlas connection string in the Render dashboard, never in the repo
+      - key: MONGODB_DB
+        value: expense
+      - key: JWT_SECRET
+        generateValue: true # Render creates a long random secret
+      - key: DEMO_LOGIN_ENABLED
+        value: "true" # public demo: one-click demo logins on the sign-in page
+      - key: SEED_DEMO_ON_START
+        value: "true"
+      - key: DEMO_DAILY_RESET
+        value: "true" # visitors' changes are wiped daily at 3 AM India time
+      - key: LOG_LEVEL
+        value: info
