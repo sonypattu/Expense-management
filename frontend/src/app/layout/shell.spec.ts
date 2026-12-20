@@ -12,11 +12,16 @@ describe('visibleNav', () => {
   });
 
   it('adds reimbursements and settings for finance', () => {
-    expect(labels(['employee', 'finance'])).toEqual(['Dashboard', 'My claims', 'Approvals', 'Reimbursements', 'Budgets', 'Reports', 'Settings']);
+    expect(labels(['employee', 'finance'])).toEqual(['Dashboard', 'My claims', 'Approvals', 'Reimbursements', 'Company cards', 'Budgets', 'Reports', 'Settings']);
   });
 
   it('gives admins settings even without finance', () => {
     expect(labels(['employee', 'admin'])).toContain('Settings');
     expect(labels(['employee', 'admin'])).not.toContain('Reimbursements');
+  });
+
+  it('shows "Card charges" only to people with a company card', () => {
+    expect(visibleNav(['employee'], true).map((i) => i.label)).toEqual(['Dashboard', 'My claims', 'Card charges']);
+    expect(labels(['employee'])).not.toContain('Card charges');
   });
 });

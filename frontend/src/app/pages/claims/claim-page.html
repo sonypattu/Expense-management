@@ -22,6 +22,9 @@
     <div class="total">
       <span class="total-label">Total</span>
       <span class="total-value">{{ money(total()) }}</span>
+      @if (cardTotal()) {
+        <span class="total-split">{{ money(total() - cardTotal()) }} to reimburse · {{ money(cardTotal()) }} on company card</span>
+      }
     </div>
   </header>
 
@@ -105,6 +108,21 @@
                   <input matInput formControlName="description" placeholder="Optional" />
                 </mat-form-field>
               </div>
+              @if (hasCard() || item.controls.paymentMode.value === 'corporate_card') {
+                <div class="paid-with">
+                  <span id="paid-with-{{ i }}" class="paid-label">Paid with</span>
+                  <mat-button-toggle-group formControlName="paymentMode" [attr.aria-labelledby]="'paid-with-' + i" hideSingleSelectionIndicator>
+                    <mat-button-toggle value="personal"><mat-icon>account_balance_wallet</mat-icon> My own money</mat-button-toggle>
+                    <mat-button-toggle value="corporate_card"><mat-icon>credit_card</mat-icon> Company card</mat-button-toggle>
+                  </mat-button-toggle-group>
+                  <span class="muted small">
+                    @if (item.controls.paymentMode.value === 'corporate_card') {
+                      @if (cardLink(i); as link) { Matched to the card charge of {{ money(link.amountPaise) }} on {{ link.date | date: 'd MMM y' }}. Changing the amount or date unlinks it. }
+                      @else { Already paid by the company, so it is not paid back to you. It is matched to the card statement when you submit. }
+                    } @else { Paid back to you after approval. }
+                  </span>
+                </div>
+              }
               @if (limitHint(item.controls.categoryId.value); as hint) {
                 <p class="policy-hint"><mat-icon aria-hidden="true">info</mat-icon> {{ category(item.controls.categoryId.value)?.name }} policy: {{ hint }}</p>
               }
@@ -190,6 +208,13 @@
                 <div class="view-main">
                   <div class="view-title">{{ i.merchant }} <span class="muted">· {{ i.categoryName }}</span></div>
                   <div class="muted">{{ i.expenseDate | date: 'EEE, d MMM y' }}@if (i.description) { · {{ i.description }} }</div>
+                  @if (i.paymentMode === 'corporate_card') {
+                    <div class="card-chip" [class.linked]="i.card">
+                      <mat-icon aria-hidden="true">credit_card</mat-icon>
+                      @if (i.card; as card) { Company card ending {{ card.cardLast4 }} · matched to the statement charge on {{ card.date | date: 'd MMM y' }} }
+                      @else { Company card · not on an imported statement yet }
+                    </div>
+                  }
                 </div>
                 <div class="view-amount">{{ money(i.amountPaise) }}</div>
               </div>

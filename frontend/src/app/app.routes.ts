@@ -21,6 +21,8 @@ export const routes: Routes = [
       { path: 'approvals', data: { roles: ['manager', 'finance'] }, loadComponent: () => import('./pages/approvals/approvals-page').then((m) => m.ApprovalsPage), title: 'Approvals' },
       { path: 'reimbursements', data: { roles: ['finance'] }, loadComponent: () => import('./pages/finance/reimbursements-page').then((m) => m.ReimbursementsPage), title: 'Reimbursements' },
       { path: 'reimbursements/:id', data: { roles: ['finance'] }, loadComponent: () => import('./pages/finance/batch-page').then((m) => m.BatchPage), title: 'Payout batch' },
+      { path: 'cards', data: { roles: ['finance'] }, loadComponent: () => import('./pages/cards/cards-page').then((m) => m.CardsPage), title: 'Company cards' },
+      { path: 'card-charges', loadComponent: () => import('./pages/cards/card-charges-page').then((m) => m.CardChargesPage), title: 'My card charges' },
       { path: 'budgets', data: { roles: ['manager', 'finance'] }, loadComponent: () => import('./pages/finance/budgets-page').then((m) => m.BudgetsPage), title: 'Budgets' },
       { path: 'reports', data: { roles: ['manager', 'finance'] }, loadComponent: () => import('./pages/finance/reports-page').then((m) => m.ReportsPage), title: 'Reports' },
       {

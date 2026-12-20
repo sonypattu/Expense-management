@@ -29,6 +29,8 @@ export interface MeDto {
   email: string;
   roles: Role[];
   employeeCode?: string | null;
+  /** Last 4 digits of this person's company cards. */
+  cardLast4s: string[];
   department: { id: string; name: string } | null;
   manager: { id: string; name: string } | null;
   org: { id: string; name: string; slug: string; isDemo: boolean };
@@ -182,6 +184,7 @@ export class AuthService {
       email: user.email,
       roles: user.roles as Role[],
       employeeCode: user.employeeCode,
+      cardLast4s: user.cardLast4s ?? [],
       department: dept ? { id: String(dept._id), name: dept.name } : null,
       manager: manager ? { id: String(manager._id), name: manager.name } : null,
       org: { id: String(org._id), name: org.name, slug: org.slug, isDemo: !!org.isDemo },

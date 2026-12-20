@@ -9,7 +9,7 @@ const claimEventSchema = new Schema({
   type: {
     type: String,
     required: true,
-    enum: ['created', 'updated', 'submitted', 'approved', 'rejected', 'returned', 'cancelled', 'reimbursed'],
+    enum: ['created', 'updated', 'submitted', 'approved', 'rejected', 'returned', 'cancelled', 'reimbursed', 'card_matched', 'card_unmatched'],
   },
   fromStatus: { type: String, enum: CLAIM_STATUSES },
   toStatus: { type: String, enum: CLAIM_STATUSES },

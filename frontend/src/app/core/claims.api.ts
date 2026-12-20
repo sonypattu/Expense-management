@@ -52,6 +52,8 @@ export interface ClaimItem {
   taxPaise: number | null;
   gstin: string;
   paymentMode: 'personal' | 'corporate_card';
+  /** The card statement charge this bill is matched to, if any. */
+  card: { transactionId: string; cardLast4: string; date: string; amountPaise: number; merchant: string; by: 'auto' | 'manual' | null } | null;
   receipts: Receipt[];
   violations: Violation[];
   justification: string;
@@ -77,6 +79,10 @@ export interface ClaimDetail {
   /** Approver actions the signed-in user may take now. */
   myActions: ('approve' | 'return' | 'reject')[];
   totalPaise: number;
+  /** Bills paid with the employee's own money: what is paid back to them. */
+  reimbursablePaise: number;
+  /** Bills paid with the company card: already paid, never reimbursed. */
+  cardPaise: number;
   employee: { id: string; name: string };
   currentApprover: { id: string; name: string } | null;
   submittedAt: string | null;

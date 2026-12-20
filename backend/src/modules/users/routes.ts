@@ -6,6 +6,7 @@ import { AppError } from '../../middleware/errors';
 import { email, idParam, objectId } from '../../middleware/validate';
 import { Department, ROLES, User, type Role } from '../../models';
 import type { AuthService } from '../auth/service';
+import { assertCardsFree, syncHolder } from '../cards/service';
 
 const roles = z
   .array(z.enum(ROLES))
@@ -29,6 +30,10 @@ const UpdateSchema = z
     managerId: objectId.nullable(),
     employeeCode: z.string().trim().max(30).nullable(),
     status: z.enum(['active', 'disabled']),
+    cardLast4s: z
+      .array(z.string().regex(/^\d{4}$/, 'Use the last 4 digits of each card'))
+      .max(5, 'Up to 5 cards per person')
+      .transform((c) => [...new Set(c)]),
   })
   .partial();
 
@@ -112,6 +117,7 @@ export function usersRouter(jwtSecret: string, auth: AuthService): Router {
       await assertManager(scope.orgId, input.managerId);
       await assertNoManagerCycle(scope.orgId, user._id, new Types.ObjectId(input.managerId));
     }
+    if (input.cardLast4s) await assertCardsFree(scope.orgId, user._id, input.cardLast4s);
     if (input.status === 'disabled' && isSelf) throw new AppError(409, 'CANNOT_DISABLE_SELF', 'You cannot disable your own account');
     if (input.status === 'active' && user.status === 'invited') {
       throw new AppError(409, 'NOT_JOINED', 'Invited users become active when they accept their invitation');
@@ -136,7 +142,9 @@ export function usersRouter(jwtSecret: string, auth: AuthService): Router {
     if (input.managerId !== undefined) user.managerId = input.managerId ? new Types.ObjectId(input.managerId) : undefined;
     if (input.employeeCode !== undefined) user.employeeCode = input.employeeCode ?? undefined;
     if (input.status) user.status = input.status;
+    if (input.cardLast4s) user.cardLast4s = input.cardLast4s;
     await user.save();
+    if (input.cardLast4s) await syncHolder(scope.orgId, user._id, input.cardLast4s);
     if (input.status === 'disabled' || input.roles) await auth.revokeAll(user._id); // new roles apply at next sign-in
     res.json(user.toJSON());
   });

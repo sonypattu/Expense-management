@@ -59,7 +59,7 @@ describe('App', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.brand')?.textContent).toContain('Expense Manager');
-    expect(el.querySelectorAll('a[mat-list-item]').length).toBe(7); // finance + admin see everything
+    expect(el.querySelectorAll('a[mat-list-item]').length).toBe(8); // finance + admin see everything except a cardholder's own charges
     expect(el.querySelector('h1')?.textContent).toContain('Anita');
     expect(el.textContent).toContain('Acme Technologies (Demo)');
     expect(el.textContent).toContain('API: ok');

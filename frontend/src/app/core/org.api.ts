@@ -19,6 +19,7 @@ export type UserUpdate = Partial<{
   managerId: string | null;
   employeeCode: string | null;
   status: 'active' | 'disabled';
+  cardLast4s: string[];
 }>;
 
 export type DepartmentInput = { name: string; code: string; costCentre?: string | null; headUserId?: string | null };

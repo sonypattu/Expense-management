@@ -6,6 +6,8 @@ export interface Me {
   email: string;
   roles: Role[];
   employeeCode?: string | null;
+  /** Last 4 digits of the person's company cards. */
+  cardLast4s?: string[];
   department: { id: string; name: string } | null;
   manager: { id: string; name: string } | null;
   org: { id: string; name: string; slug: string; isDemo: boolean };
@@ -25,6 +27,7 @@ export interface UserRow {
   departmentId: string;
   managerId?: string | null;
   employeeCode?: string | null;
+  cardLast4s?: string[];
   status: 'invited' | 'active' | 'disabled';
   lastLoginAt?: string | null;
 }

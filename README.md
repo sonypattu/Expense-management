@@ -10,8 +10,9 @@ see where the company's money goes, with a full audit trail.
 > **Status: in active development.** Built so far: company sign-up, secure authentication, users,
 > departments and roles, **expense claims with receipts and live policy checks**, the **two-step
 > approval workflow with notifications**, **reimbursement batches, department budgets and spend
-> reports**, categories and policies, the MongoDB data model, a seeded demo company, Docker setup
-> and CI. Card statement import and all AI features are **designed but not built yet**; they are listed
+> reports**, **corporate card statement import with automatic matching**, categories and policies,
+> the MongoDB data model, a seeded demo company, Docker setup and CI. The AI features are
+> **designed but not built yet**; they are listed
 > under [Planned](#planned) and in the [Roadmap](#roadmap). The full design is in
 > [docs/SPEC.md](docs/SPEC.md).
 
@@ -85,6 +86,36 @@ In many companies, expense claims still run on paper bills, spreadsheets and ema
 - Spend is counted by **bill date** in Indian time, so a bill dated 31 March falls in that month
   and financial year whatever time it was submitted.
 
+### Corporate cards
+- **Paid with own money or the company card**, per bill. Card bills are already paid by the
+  company, so they are **never paid back to the employee**: a claim shows what is to be reimbursed
+  and what is on the card, and payout batches and payout files include only the own-money part.
+  Budgets and reports still count all company spend.
+- **Statement import** (finance): upload the card statement CSV exported from the bank. The
+  importer finds the header row (even below a few lines of bank details), recognises common
+  column names (Txn Date, Narration, Amount (INR), Dr/Cr, Card No…), reads Indian day-first dates
+  and Dr/Cr, bracketed or minus amounts, separate debit and credit columns, and statements for a
+  single card. Credits, refunds and payments are skipped. A **preview** shows the columns found,
+  new versus already imported charges, unreadable rows with their line numbers and any cards not
+  assigned to anyone, before anything is saved. Uploading the same statement again adds nothing.
+- **Only the last 4 digits** of a card number are kept; the file itself is not stored.
+- **Automatic matching**: each charge is matched to a card bill on the cardholder's submitted
+  claim with the same amount, dated within 3 days. When two bills fit equally, the charge is left
+  for a person to decide. Matching runs after an import, when a cardholder submits a claim, and
+  when a card is assigned.
+- **Company cards page** (finance): charges that still need a claim (oldest first, overdue after
+  14 days), matched charges with links to their claims, and ignored charges with the reason.
+  Finance can **match by hand** from suggested bills (within 10 days and 10% of the amount),
+  unmatch, **ignore** a charge that needs no claim (personal spend recovered from salary, a refund),
+  restore it, **assign an unknown card** to a person, and **send reminders** (at most once a day per
+  charge). Every statement upload is listed with what happened to its rows.
+- **Card charges** (cardholders): their open charges, with **Add to a new claim** to start a claim
+  with the charge filled in, and the charges already matched. Cardholders are notified when a
+  statement brings charges that need a claim.
+- **Links stay correct**: if a returned claim's card bill is changed (amount, date or payment) or
+  removed, or a claim is rejected or withdrawn, its charge goes back to "needs a claim", and the
+  claim's history records both the match and the unlinking.
+
 ### Companies, users and roles
 - **Company sign-up**: anyone can create a company account and becomes its first admin.
 - **Invitations**: admins invite users and get a shareable invitation link; invitees set their own
@@ -128,12 +159,14 @@ and reimbursed claims. It has no database access, so the same code runs on save,
 being typed, on submit, and later at each approval and from AI tools.
 
 ### Data model and demo company
-- Mongoose schemas for organisations, users, departments, categories, budgets, claims, receipts and
-  an append-only claim audit trail (`claim_events`). Amounts are stored as whole paise, so there
+- Mongoose schemas for organisations, users, departments, categories, budgets, claims, receipts,
+  payout batches, card statements and card transactions, and an append-only claim audit trail
+  (`claim_events`). Amounts are stored as whole paise, so there
   are no rounding errors in money.
 - `npm run seed` creates a fictional demo company with three departments, ten expense categories
-  with policies, monthly budgets, about three months of claims in every workflow state and paid payout batches. The
-  sign-in page has one-click demo logins for each role.
+  with policies, monthly budgets, about three months of claims in every workflow state, paid payout
+  batches, five cardholders and card statements for the previous months. The sign-in page has
+  one-click demo logins for each role.
 
 ### Engineering quality
 - **Tests**: Jest unit tests and Supertest API tests, integration tests against a real MongoDB on
@@ -145,9 +178,6 @@ being typed, on submit, and later at each approval and from AI tools.
 ## Planned
 
 These are designed in [docs/SPEC.md](docs/SPEC.md) and **not implemented yet**.
-
-### Card statements (M6)
-- Corporate card statement import with automatic matching of card transactions to claims.
 
 ### AI features (A1 to A6)
 No AI or LLM code is in the repository yet. The data model and policy engine are designed so these
@@ -204,8 +234,8 @@ and refreshes it when it expires.
 | M3 | Categories and policies screens, claims with receipts | ✅ Done |
 | M4 | Approval workflow, approvals inbox, notifications | ✅ Done |
 | M5 | Reimbursements, budgets, dashboards and reports | ✅ Done |
-| M6 | Corporate card statement import and matching | ⏳ Next |
-| M7 | Deployment to Render and Atlas | Planned |
+| M6 | Corporate card statement import and matching | ✅ Done |
+| M7 | Deployment to Render and Atlas | ⏳ Next |
 | A1–A6 | AI features listed above | Planned |
 
 ## Getting started
@@ -263,14 +293,21 @@ point of view. You can also **create your own company** with *Create a company a
 ten expense categories with policies, monthly budgets and about three months of claims in every
 workflow state. All demo users share the password `Demo@12345`.
 
+Rahul, Sneha, Kavya, Vikram and Meera have company cards; their flights, hotels and fuel are on
+the card. Statements for the previous months are already imported, with a few charges still
+waiting for a claim and one card (ending 2290) not assigned to anyone. To see automatic matching,
+sign in as Anita, open **Company cards → More → Download a sample statement**, then import that
+file: it holds this month's card bills from submitted claims, a few unclaimed charges, a refund
+and an unassigned card.
+
 | User | Role | Department |
 |---|---|---|
 | anita.rao@acme.example | Finance admin, org admin | Finance |
 | deepak.kumar@acme.example | Finance | Finance |
-| rahul.mehta@acme.example | Manager | Engineering |
-| sneha.iyer@acme.example, arjun.nair@acme.example | Employee (reports to Rahul) | Engineering |
-| kavya.reddy@acme.example | Manager | Sales |
-| vikram.singh@acme.example, meera.joshi@acme.example | Employee (reports to Kavya) | Sales |
+| rahul.mehta@acme.example | Manager, card ending 4021 | Engineering |
+| sneha.iyer@acme.example (card 3186), arjun.nair@acme.example | Employee (reports to Rahul) | Engineering |
+| kavya.reddy@acme.example | Manager, card ending 7733 | Sales |
+| vikram.singh@acme.example (card 5528), meera.joshi@acme.example (card 9104) | Employee (reports to Kavya) | Sales |
 
 `npm run seed:reset` deletes and recreates only the demo company.
 

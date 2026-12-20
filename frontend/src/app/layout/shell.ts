@@ -19,6 +19,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { HealthService, type ApiStatus } from '../core/health.service';
 import { AuthService } from '../core/auth.service';
+import { CardsApi } from '../core/cards.api';
 import { ROLE_LABELS, type Role } from '../core/models';
 
 export interface NavItem {
@@ -27,19 +28,24 @@ export interface NavItem {
   icon: string;
   /** Visible to users with at least one of these roles; empty = everyone. */
   roles: Role[];
+  /** Only for people with a company card. */
+  cardholders?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard', roles: [] },
   { path: '/claims', label: 'My claims', icon: 'receipt_long', roles: [] },
+  { path: '/card-charges', label: 'Card charges', icon: 'credit_card', roles: [], cardholders: true },
   { path: '/approvals', label: 'Approvals', icon: 'fact_check', roles: ['manager', 'finance'] },
   { path: '/reimbursements', label: 'Reimbursements', icon: 'payments', roles: ['finance'] },
+  { path: '/cards', label: 'Company cards', icon: 'credit_score', roles: ['finance'] },
   { path: '/budgets', label: 'Budgets', icon: 'savings', roles: ['manager', 'finance'] },
   { path: '/reports', label: 'Reports', icon: 'bar_chart', roles: ['manager', 'finance'] },
   { path: '/settings', label: 'Settings', icon: 'tune', roles: ['admin', 'finance'] },
 ];
 
-export const visibleNav = (roles: Role[]) => NAV_ITEMS.filter((i) => i.roles.length === 0 || i.roles.some((r) => roles.includes(r)));
+export const visibleNav = (roles: Role[], hasCard = false) =>
+  NAV_ITEMS.filter((i) => (i.roles.length === 0 || i.roles.some((r) => roles.includes(r))) && (!i.cardholders || hasCard));
 
 @Component({
   selector: 'app-shell',
@@ -120,6 +126,9 @@ export const visibleNav = (roles: Role[]) => NAV_ITEMS.filter((i) => i.roles.len
                 @if (item.path === '/approvals' && pendingApprovals()) {
                   <span class="count-pill"><span class="cdk-visually-hidden">, </span>{{ pendingApprovals() }}<span class="cdk-visually-hidden"> waiting</span></span>
                 }
+                @if (item.path === '/card-charges' && openCardCharges()) {
+                  <span class="count-pill"><span class="cdk-visually-hidden">, </span>{{ openCardCharges() }}<span class="cdk-visually-hidden"> need a claim</span></span>
+                }
               </span>
             </a>
           }
@@ -166,11 +175,13 @@ export class Shell {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly claimsApi = inject(ClaimsApi);
+  private readonly cardsApi = inject(CardsApi);
   protected readonly notifications = inject(NotificationsService);
   protected readonly user = this.auth.user;
   protected readonly unread = this.notifications.unread;
   protected readonly notificationItems = this.notifications.items;
   protected readonly pendingApprovals = signal(0);
+  protected readonly openCardCharges = signal(0);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -184,7 +195,7 @@ export class Shell {
 
   protected noteIcon(type: string) {
     return (
-      ({ approval_requested: 'fact_check', claim_approved: 'thumb_up', claim_finance_approved: 'verified', claim_returned: 'undo', claim_rejected: 'block', claim_withdrawn: 'remove_done' }) as Record<string, string>
+      ({ approval_requested: 'fact_check', claim_approved: 'thumb_up', claim_finance_approved: 'verified', claim_returned: 'undo', claim_rejected: 'block', claim_withdrawn: 'remove_done', claim_reimbursed: 'payments', budget_alert: 'savings', card_charges: 'credit_card' }) as Record<string, string>
     )[type] ?? 'notifications';
   }
 
@@ -194,14 +205,14 @@ export class Shell {
   }
 
   private async refreshPending() {
-    if (!this.auth.hasRole('manager', 'finance')) return;
     try {
-      this.pendingApprovals.set((await this.claimsApi.inbox()).total);
+      if (this.auth.hasRole('manager', 'finance')) this.pendingApprovals.set((await this.claimsApi.inbox()).total);
+      if (this.user()?.cardLast4s?.length) this.openCardCharges.set((await this.cardsApi.mySummary()).unmatched.count);
     } catch {
-      /* badge is a convenience only */
+      /* badges are a convenience only */
     }
   }
-  protected readonly nav = computed(() => visibleNav(this.user()?.roles ?? []));
+  protected readonly nav = computed(() => visibleNav(this.user()?.roles ?? [], (this.user()?.cardLast4s?.length ?? 0) > 0));
   protected readonly initials = computed(() =>
     (this.user()?.name ?? '')
       .split(/\s+/)

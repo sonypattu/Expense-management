@@ -14,8 +14,9 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDividerModule } from '@angular/material/divider';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { AuthService } from '../../core/auth.service';
-import { ClaimsApi, type Category, type ClaimDetail, type ClaimInput, type Receipt, type Violation } from '../../core/claims.api';
+import { ClaimsApi, type Category, type ClaimDetail, type ClaimInput, type ClaimItem, type Receipt, type Violation } from '../../core/claims.api';
 import { toApiError } from '../../core/api-error';
 import { formatInr, paiseToRupees, rupeesToPaise } from '../../core/money';
 import { ClaimStatusPill, STATUS_LABELS } from './claim-status';
@@ -29,8 +30,11 @@ type ItemForm = FormGroup<{
   merchant: FormControl<string>;
   description: FormControl<string>;
   justification: FormControl<string>;
+  paymentMode: FormControl<PaymentMode>;
   receipts: FormControl<Receipt[]>;
 }>;
+type PaymentMode = 'personal' | 'corporate_card';
+type CardLink = ClaimItem['card'];
 
 /** Today's date in India, as YYYY-MM-DD. */
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -45,13 +49,15 @@ const EVENT_LABELS: Record<string, string> = {
   returned: 'Returned for changes',
   cancelled: 'Withdrew the claim',
   reimbursed: 'Marked as reimbursed',
+  card_matched: 'Matched to a company card charge',
+  card_unmatched: 'Unlinked from a company card charge',
 };
 
 @Component({
   selector: 'app-claim-page',
   imports: [
     DatePipe, ReactiveFormsModule, RouterLink, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
-    MatSelectModule, MatCardModule, MatProgressBarModule, MatSnackBarModule, MatTooltipModule, MatDividerModule,
+    MatSelectModule, MatCardModule, MatProgressBarModule, MatSnackBarModule, MatTooltipModule, MatDividerModule, MatButtonToggleModule,
     ClaimStatusPill, ReceiptThumb,
   ],
   templateUrl: './claim-page.html',
@@ -60,6 +66,10 @@ const EVENT_LABELS: Record<string, string> = {
 export class ClaimPage implements OnInit {
   /** Route param; undefined for /claims/new. */
   readonly id = input<string>();
+  /** Query params from "My card charges": start a new claim with this company card charge filled in. */
+  readonly cardDate = input<string>();
+  readonly cardAmount = input<string>();
+  readonly cardMerchant = input<string>();
 
   private readonly api = inject(ClaimsApi);
   private readonly router = inject(Router);
@@ -94,8 +104,14 @@ export class ClaimPage implements OnInit {
     return (c.status === 'DRAFT' || c.status === 'RETURNED') && c.employee.id === this.me()?.id;
   });
   protected readonly isOwner = computed(() => !this.claim() || this.claim()!.employee.id === this.me()?.id);
+  /** Show the "paid with" choice to cardholders, and on any bill already marked as a card bill. */
+  protected readonly hasCard = computed(() => (this.me()?.cardLast4s?.length ?? 0) > 0);
   private readonly formTotal = signal(0);
+  private readonly formCard = signal(0);
   protected readonly total = computed(() => (this.editable() ? this.formTotal() : (this.claim()?.totalPaise ?? 0)));
+  protected readonly cardTotal = computed(() => (this.editable() ? this.formCard() : (this.claim()?.cardPaise ?? 0)));
+  /** Card links of the saved bills, by bill id (a returned claim can still be linked). */
+  private readonly cardLinks = computed(() => new Map((this.claim()?.items ?? []).map((i) => [i.id, i.card])));
   protected readonly hardCount = computed(() => this.violations().flat().filter((v) => v.severity === 'hard').length);
   protected readonly softCount = computed(() => this.violations().flat().filter((v) => v.severity === 'soft').length);
   protected readonly returnComment = computed(() => {
@@ -110,7 +126,7 @@ export class ClaimPage implements OnInit {
 
   async ngOnInit() {
     this.form.valueChanges.pipe(debounceTime(400), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.checkPolicy());
-    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.formTotal.set(this.sumItems()));
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.updateTotals());
     try {
       const [cats, claim] = await Promise.all([this.api.categories(), this.id() ? this.api.get(this.id()!) : Promise.resolve(null)]);
       this.categories.set(cats.items);
@@ -118,7 +134,8 @@ export class ClaimPage implements OnInit {
         this.applyClaim(claim);
         // rules or limits may have changed since the draft was saved: refresh the warnings now
         if (this.editable()) void this.checkPolicy();
-      } else this.addItem();
+      } else if (this.cardAmount() && this.cardDate()) this.addCardCharge();
+      else this.addItem();
     } catch (err) {
       this.error.set(toApiError(err).message);
     } finally {
@@ -139,9 +156,36 @@ export class ClaimPage implements OnInit {
         merchant: '',
         description: '',
         justification: '',
+        paymentMode: last?.paymentMode ?? 'personal',
         receipts: [],
       }),
     );
+  }
+
+  /** First bill prefilled from a company card charge. */
+  private addCardCharge() {
+    const amountPaise = Number(this.cardAmount());
+    const merchant = (this.cardMerchant() ?? '').slice(0, 100);
+    this.items.push(
+      this.itemGroup({
+        id: null,
+        categoryId: '',
+        expenseDate: /^\d{4}-\d{2}-\d{2}$/.test(this.cardDate()!) ? this.cardDate()! : todayIst(),
+        amount: Number.isFinite(amountPaise) && amountPaise > 0 ? paiseToRupees(amountPaise) : null,
+        merchant,
+        description: '',
+        justification: '',
+        paymentMode: 'corporate_card',
+        receipts: [],
+      }),
+    );
+    if (merchant) this.form.controls.title.setValue(merchant);
+    this.updateTotals();
+  }
+
+  protected cardLink(i: number): CardLink {
+    const id = this.items.at(i).controls.id.value;
+    return id ? (this.cardLinks().get(id) ?? null) : null;
   }
 
   protected removeItem(i: number) {
@@ -304,7 +348,7 @@ export class ClaimPage implements OnInit {
 
   // ---------- internals ----------
 
-  private itemGroup(v: { id: string | null; categoryId: string; expenseDate: string; amount: number | null; merchant: string; description: string; justification: string; receipts: Receipt[] }): ItemForm {
+  private itemGroup(v: { id: string | null; categoryId: string; expenseDate: string; amount: number | null; merchant: string; description: string; justification: string; paymentMode: PaymentMode; receipts: Receipt[] }): ItemForm {
     return this.fb.group({
       id: new FormControl<string | null>(v.id),
       categoryId: this.fb.control(v.categoryId, Validators.required),
@@ -313,6 +357,7 @@ export class ClaimPage implements OnInit {
       merchant: this.fb.control(v.merchant, [Validators.required, Validators.maxLength(100)]),
       description: this.fb.control(v.description, Validators.maxLength(300)),
       justification: this.fb.control(v.justification, Validators.maxLength(500)),
+      paymentMode: this.fb.control<PaymentMode>(v.paymentMode),
       receipts: this.fb.control<Receipt[]>(v.receipts),
     });
   }
@@ -344,18 +389,21 @@ export class ClaimPage implements OnInit {
           merchant: i.merchant,
           description: i.description,
           justification: i.justification,
+          paymentMode: i.paymentMode,
           receipts: i.receipts,
         }),
         { emitEvent: false },
       );
     }
-    this.formTotal.set(this.sumItems());
+    this.updateTotals();
     if (this.editable()) this.form.enable({ emitEvent: false });
     else this.form.disable({ emitEvent: false });
   }
 
-  private sumItems() {
-    return this.items.getRawValue().reduce((s, i) => s + (rupeesToPaise(i.amount) ?? 0), 0);
+  private updateTotals() {
+    const items = this.items.getRawValue();
+    this.formTotal.set(items.reduce((s, i) => s + (rupeesToPaise(i.amount) ?? 0), 0));
+    this.formCard.set(items.reduce((s, i) => s + (i.paymentMode === 'corporate_card' ? (rupeesToPaise(i.amount) ?? 0) : 0), 0));
   }
 
   private toInput(): ClaimInput {
@@ -371,6 +419,7 @@ export class ClaimPage implements OnInit {
         description: i.description.trim(),
         expenseDate: i.expenseDate,
         amountPaise: rupeesToPaise(i.amount) ?? 0,
+        paymentMode: i.paymentMode,
         receiptIds: i.receipts.map((r) => r.id),
         justification: i.justification.trim(),
       })),

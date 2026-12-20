@@ -15,10 +15,10 @@ const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 function detail(over: Partial<ClaimDetail> = {}): ClaimDetail {
   return {
-    id: 'c1', number: 'EXP-2026-000081', title: 'Team lunch', purpose: '', projectCode: '', status: 'DRAFT', currentLevel: null, myActions: [], totalPaise: 180000,
+    id: 'c1', number: 'EXP-2026-000081', title: 'Team lunch', purpose: '', projectCode: '', status: 'DRAFT', currentLevel: null, myActions: [], totalPaise: 180000, reimbursablePaise: 180000, cardPaise: 0,
     employee: { id: 'u-sneha', name: 'Sneha Iyer' }, currentApprover: null, submittedAt: null, reimbursedAt: null,
     createdAt: '2026-12-18T06:00:00Z', updatedAt: '2026-12-18T06:00:00Z',
-    items: [{ id: 'i1', categoryId: 'cat-meals', categoryName: 'Meals', categoryIcon: 'restaurant', merchant: 'Green Leaf Cafe', description: '', expenseDate: '2026-12-18T06:30:00Z', amountPaise: 180000, taxPaise: null, gstin: '', paymentMode: 'personal', receipts: [], violations: [{ rule: 'MAX_PER_ITEM', severity: 'soft', message: '₹1,800 is over the ₹1,500 limit per bill for Meals' }], justification: '' }],
+    items: [{ id: 'i1', categoryId: 'cat-meals', categoryName: 'Meals', categoryIcon: 'restaurant', merchant: 'Green Leaf Cafe', description: '', expenseDate: '2026-12-18T06:30:00Z', amountPaise: 180000, taxPaise: null, gstin: '', paymentMode: 'personal', card: null, receipts: [], violations: [{ rule: 'MAX_PER_ITEM', severity: 'soft', message: '₹1,800 is over the ₹1,500 limit per bill for Meals' }], justification: '' }],
     approvals: [], events: [{ type: 'created', fromStatus: null, toStatus: 'DRAFT', comment: '', at: '2026-12-18T06:00:00Z', actor: { id: 'u-sneha', name: 'Sneha Iyer' } }],
     ...over,
   };
@@ -168,5 +168,59 @@ describe('ClaimPage as an approver', () => {
     req.flush(detail({ status: 'MANAGER_APPROVED', currentLevel: 'finance' }));
     await wait();
     expect(navigate).toHaveBeenCalledWith('/approvals');
+  });
+
+  it('lets a cardholder start a claim from a card charge as a company card bill, and sends the payment mode', async () => {
+    TestBed.inject(AuthService).user.set({ ...me, cardLast4s: ['3186'] });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ClaimPage);
+    fixture.componentRef.setInput('cardDate', '2026-12-12');
+    fixture.componentRef.setInput('cardAmount', '642050');
+    fixture.componentRef.setInput('cardMerchant', 'Skyline Airways Mumbai');
+    fixture.detectChanges();
+    http.expectOne('/api/v1/categories').flush({ items: [MEALS] });
+    await wait();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Paid with');
+    expect(el.querySelector<HTMLInputElement>('input[type=date]')!.value).toBe('2026-12-12');
+    expect(el.querySelector('.total-split')?.textContent).toContain('₹0 to reimburse · ₹6,420.50 on company card');
+    expect(el.textContent).toContain('not paid back to you');
+
+    const page = fixture.componentInstance as unknown as { items: { at(i: number): { patchValue(v: object): void } }; saveDraft(): Promise<void> };
+    page.items.at(0).patchValue({ categoryId: 'cat-meals' });
+    const saving = page.saveDraft();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/claims');
+    expect(req.request.body.title).toBe('Skyline Airways Mumbai');
+    expect(req.request.body.items[0]).toEqual(expect.objectContaining({ amountPaise: 642050, merchant: 'Skyline Airways Mumbai', paymentMode: 'corporate_card' }));
+    req.flush(detail());
+    await saving;
+    http.match('/api/v1/claims/policy-check').forEach((r) => r.flush({ items: [[]] }));
+  });
+
+  it('hides the payment choice from people without a company card', async () => {
+    const fixture = TestBed.createComponent(ClaimPage);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/categories').flush({ items: [MEALS] });
+    await wait();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Paid with');
+  });
+
+  it('shows whether a card bill is matched to the statement', async () => {
+    const fixture = TestBed.createComponent(ClaimPage);
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+    http.expectOne('/api/v1/categories').flush({ items: [MEALS] });
+    const card = { transactionId: 't1', cardLast4: '3186', date: '2026-12-12', amountPaise: 180000, merchant: 'GREEN LEAF', by: 'auto' as const };
+    http.expectOne('/api/v1/claims/c1').flush(
+      detail({ status: 'SUBMITTED', reimbursablePaise: 0, cardPaise: 180000, items: [{ ...detail().items[0], paymentMode: 'corporate_card', card }] }),
+    );
+    await wait();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.card-chip.linked')?.textContent).toContain('Company card ending 3186 · matched to the statement charge on 12 Dec 2026');
+    expect(el.querySelector('.total-split')?.textContent).toContain('₹0 to reimburse');
   });
 });
