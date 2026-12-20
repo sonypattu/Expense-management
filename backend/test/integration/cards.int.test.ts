@@ -11,6 +11,7 @@ import { createApp } from '../../src/app';
 import { connectDb, disconnectDb, pingDb } from '../../src/db/connection';
 import { DEFAULT_DEMO_PASSWORD, seedDemo } from '../../src/db/seed-demo';
 import { ALL_MODELS, CardTransaction, Category, Claim, Notification, ReimbursementBatch, User } from '../../src/models';
+import { backfillClaimTotals } from '../../src/modules/claims/service';
 
 const uri = process.env.MONGODB_URI_TEST;
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ffbf1e0005fe02fe0dbd9e6d0000000049454e44ae426082', 'hex');
@@ -253,6 +254,20 @@ describe('corporate card statements (MongoDB)', { skip: !uri && 'set MONGODB_URI
       assert.ok(first.body.reminded >= 1);
       const second = await request(app).post('/api/v1/card-transactions/remind').set(as('anita')).send({});
       assert.equal(second.body.reminded, 0);
+    });
+  });
+
+  describe('start-up backfill', () => {
+    it('fills in missing reimbursable totals and repairs stale totals, once', async () => {
+      const claim = await Claim.findOne({ 'items.paymentMode': 'corporate_card', 'items.1': { $exists: true } }).lean();
+      assert.ok(claim, 'the seed has a claim with several bills including a card bill');
+      await Claim.collection.updateOne({ _id: claim!._id }, { $unset: { reimbursablePaise: '' }, $set: { totalPaise: 1 } });
+      await backfillClaimTotals();
+      const fixed = await Claim.findById(claim!._id).lean();
+      assert.equal(fixed!.totalPaise, claim!.items.reduce((s, i) => s + i.amountPaise, 0));
+      assert.equal(fixed!.reimbursablePaise, claim!.reimbursablePaise);
+      await backfillClaimTotals(); // idempotent
+      assert.equal((await Claim.findById(claim!._id).lean())!.reimbursablePaise, claim!.reimbursablePaise);
     });
   });
 

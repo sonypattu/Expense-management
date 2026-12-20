@@ -357,5 +357,5 @@ export async function backfillClaimTotals() {
         },
       },
     },
-  ]);
+  ], { updatePipeline: true }); // Mongoose 9 refuses pipeline updates without this
 }
