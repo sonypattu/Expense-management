@@ -35,7 +35,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard', roles: [] },
   { path: '/claims', label: 'My claims', icon: 'receipt_long', roles: [] },
-  { path: '/card-charges', label: 'My card charges', icon: 'credit_card', roles: [], cardholders: true },
+  { path: '/card-charges', label: 'Card charges', icon: 'credit_card', roles: [], cardholders: true },
   { path: '/approvals', label: 'Approvals', icon: 'fact_check', roles: ['manager', 'finance'] },
   { path: '/reimbursements', label: 'Reimbursements', icon: 'payments', roles: ['finance'] },
   { path: '/cards', label: 'Company cards', icon: 'credit_score', roles: ['finance'] },

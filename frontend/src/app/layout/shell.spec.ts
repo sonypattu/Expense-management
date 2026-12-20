@@ -20,8 +20,8 @@ describe('visibleNav', () => {
     expect(labels(['employee', 'admin'])).not.toContain('Reimbursements');
   });
 
-  it('shows "My card charges" only to people with a company card', () => {
-    expect(visibleNav(['employee'], true).map((i) => i.label)).toEqual(['Dashboard', 'My claims', 'My card charges']);
-    expect(labels(['employee'])).not.toContain('My card charges');
+  it('shows "Card charges" only to people with a company card', () => {
+    expect(visibleNav(['employee'], true).map((i) => i.label)).toEqual(['Dashboard', 'My claims', 'Card charges']);
+    expect(labels(['employee'])).not.toContain('Card charges');
   });
 });

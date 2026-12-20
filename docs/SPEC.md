@@ -152,8 +152,14 @@ receipts     { _id, orgId, uploadedBy, filename, contentType, sizeBytes, sha256,
 budgets      { _id, orgId, departmentId, categoryId?, period: { type: 'month'|'quarter', start },
                amountPaise }                                    // unique (orgId, departmentId, categoryId, period.start)
 
-card_transactions { _id, orgId, cardLast4, holderUserId?, txnDate, merchant, amountPaise,
-               importId, matchedClaimId?, matchedItemId?, status: 'unmatched'|'matched'|'ignored' }
+card_transactions { _id, orgId, importId, cardLast4, holderUserId?, txnDate, merchant, reference?,
+               amountPaise, dedupeKey (unique per org), status: 'unmatched'|'matched'|'ignored',
+               matchedClaimId?, matchedItemId?, matchedBy: 'auto'|'manual', matchedAt?,
+               ignoredReason?, lastRemindedAt? }
+
+card_imports { _id, orgId, fileName, uploadedBy, rowCount, importedCount, duplicateCount,
+               skippedCount, errorCount, autoMatchedCount, totalPaise, firstTxnDate, lastTxnDate,
+               errors: [{ row, message }] }                     // the file itself is not stored
 
 reimbursement_batches { _id, orgId, number, claimIds, claimCount, employeeCount, totalPaise,
                status: 'draft'|'paid', paidAt?, paidBy?, paymentReference?, note, createdBy }
@@ -201,7 +207,7 @@ Authorisation is role-based and every handler scopes by the caller's `orgId`.
 | GET | /approvals/inbox | manager, finance | Pending items for the caller |
 | CRUD | /reimbursements | finance | Batches; `POST /:id/mark-paid`; `GET /:id/export.csv` |
 | GET / PUT / POST | /budgets/summary?month=, /budgets, /budgets/copy | finance (managers read their departments) | Monthly budgets with spent/committed; copy from the previous month |
-| POST | /card-transactions/import, /:id/match, /:id/ignore | finance | Card statements |
+| GET / POST | /card-transactions (summary, imports, sample.csv, import/preview, import, auto-match, remind, assign-card, /:id/candidates, /:id/match, /:id/unmatch, /:id/ignore, /:id/restore); /card-transactions/mine | finance; cardholders see their own | Card statements and matching |
 | GET | /reports/summary, /reports/spend?groupBy=month|category|department|employee|merchant, /reports/spend.csv | finance, manager (own team) | Analytics and CSV export |
 | GET / POST | /notifications, /notifications/:id/read | user | In-app notifications |
 
@@ -318,6 +324,11 @@ AI guardrails (apply to every feature):
 | 2026-12-19 | A payout batch reserves its claims when it is created, so a claim can never be in two batches; only unpaid batches can be deleted |
 | 2026-12-19 | Payout files are CSV with a BOM (opens correctly in Excel), RFC 4180 quoting and formula-injection protection |
 | 2026-12-19 | Reports: finance sees the whole company, managers see their direct reports and themselves; dates use the Indian financial year (April to March) |
+| 2026-12-20 | Company card bills are never reimbursed: claims store `reimbursablePaise` (own-money bills); payouts use it, budgets and reports count all spend. A claim paid fully on the card ends at final approval |
+| 2026-12-20 | Card statements are imported as CSV with automatic column detection (no fixed bank format); only the last 4 card digits are stored and the file is not kept |
+| 2026-12-20 | Duplicate charges are detected by card, date, amount, merchant and reference (plus position among identical rows), so re-uploading a statement is safe |
+| 2026-12-20 | Automatic matching needs the exact amount within 3 days, on a submitted claim of the cardholder; ties are left for finance. Drafts and returned claims are not matched |
+| 2026-12-20 | Card links are released when a bill's amount, date or payment changes, or the claim is rejected or withdrawn |
 
 ## 14. Open questions
 

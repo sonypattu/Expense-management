@@ -117,7 +117,7 @@
                   </mat-button-toggle-group>
                   <span class="muted small">
                     @if (item.controls.paymentMode.value === 'corporate_card') {
-                      @if (cardLink(i); as link) { Matched to the card charge of {{ money(link.amountPaise) }} on {{ link.date }}. Changing the amount or date unlinks it. }
+                      @if (cardLink(i); as link) { Matched to the card charge of {{ money(link.amountPaise) }} on {{ link.date | date: 'd MMM y' }}. Changing the amount or date unlinks it. }
                       @else { Already paid by the company, so it is not paid back to you. It is matched to the card statement when you submit. }
                     } @else { Paid back to you after approval. }
                   </span>
@@ -211,7 +211,7 @@
                   @if (i.paymentMode === 'corporate_card') {
                     <div class="card-chip" [class.linked]="i.card">
                       <mat-icon aria-hidden="true">credit_card</mat-icon>
-                      @if (i.card; as card) { Company card ending {{ card.cardLast4 }} · matched to the statement charge on {{ card.date }} }
+                      @if (i.card; as card) { Company card ending {{ card.cardLast4 }} · matched to the statement charge on {{ card.date | date: 'd MMM y' }} }
                       @else { Company card · not on an imported statement yet }
                     </div>
                   }

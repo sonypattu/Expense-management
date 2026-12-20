@@ -109,7 +109,6 @@ const FIELD_LABELS: Record<string, string> = { date: 'Date', card: 'Card', merch
     </mat-dialog-actions>
   `,
   styles: `
-    mat-dialog-content { width: min(720px, 86vw); }
     .error { color: var(--mat-sys-error); background: var(--mat-sys-error-container); padding: 8px 12px; border-radius: 8px; }
     .drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px; border: 2px dashed var(--mat-sys-outline-variant); border-radius: 16px; cursor: pointer; text-align: center; margin-bottom: 12px; }
     .drop.over, .drop:hover { border-color: var(--mat-sys-primary); background: var(--mat-sys-surface-container-low); }
@@ -241,7 +240,7 @@ export class ImportDialog {
             @for (c of matchable(); track c.itemId) {
               <mat-radio-button [value]="c.itemId" class="option">
                 <span class="opt">
-                  <span><span class="strong">{{ c.merchant }}</span> <span class="muted">· {{ c.claimNumber }} {{ c.claimTitle }}</span></span>
+                  <span><span class="strong">{{ c.merchant }}</span> <span class="muted">&nbsp;· {{ c.claimNumber }} · {{ c.claimTitle }}</span></span>
                   <span class="muted small">{{ date(c.date) }} · {{ fit(c) }}</span>
                 </span>
                 <span class="amount">{{ money(c.amountPaise) }}</span>
@@ -264,7 +263,6 @@ export class ImportDialog {
     </mat-dialog-actions>
   `,
   styles: `
-    mat-dialog-content { width: min(640px, 86vw); }
     .charge { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 12px; background: var(--mat-sys-surface-container-low); margin-bottom: 12px; }
     .charge > div:nth-child(2) { flex: 1; }
     .strong { font-weight: 500; }
@@ -273,7 +271,8 @@ export class ImportDialog {
     .amount { font: var(--mat-sys-title-small); white-space: nowrap; }
     .options { display: flex; flex-direction: column; gap: 4px; }
     .option { border: 1px solid var(--mat-sys-outline-variant); border-radius: 12px; padding: 4px 8px; }
-    .option ::ng-deep label { display: flex; width: 100%; align-items: center; gap: 12px; }
+    .option ::ng-deep .mdc-form-field { width: 100%; }
+    .option ::ng-deep .mdc-label { display: flex; flex: 1; align-items: center; gap: 12px; padding: 4px 4px 4px 0; }
     .opt { display: flex; flex-direction: column; flex: 1; }
     .empty { padding: 16px 0; color: var(--mat-sys-on-surface-variant); }
     .draft-note { display: flex; gap: 6px; align-items: flex-start; }
@@ -355,7 +354,6 @@ const IGNORE_REASONS = ['Personal expense, recovered from salary', 'Refunded by 
     </mat-dialog-actions>
   `,
   styles: `
-    mat-dialog-content { width: min(520px, 86vw); }
     .full { width: 100%; margin-top: 12px; }
     mat-chip { cursor: pointer; }
     .error { color: var(--mat-sys-error); background: var(--mat-sys-error-container); padding: 8px 12px; border-radius: 8px; }
@@ -407,7 +405,6 @@ export class IgnoreDialog {
     </mat-dialog-actions>
   `,
   styles: `
-    mat-dialog-content { width: min(480px, 86vw); }
     .full { width: 100%; }
     .error { color: var(--mat-sys-error); background: var(--mat-sys-error-container); padding: 8px 12px; border-radius: 8px; }
   `,

@@ -339,7 +339,7 @@ export class CardsPage implements OnInit {
 
   protected openImport() {
     this.dialog
-      .open<ImportDialog, void, CardImport>(ImportDialog, { autoFocus: 'dialog' })
+      .open<ImportDialog, void, CardImport>(ImportDialog, { autoFocus: 'dialog', width: '760px', maxWidth: '94vw' })
       .afterClosed()
       .subscribe((r) => {
         if (!r) return;
@@ -349,14 +349,14 @@ export class CardsPage implements OnInit {
   }
 
   protected openMatch(t: CardTxn) {
-    this.dialog.open<MatchDialog, CardTxn, CardTxn>(MatchDialog, { data: t }).afterClosed().subscribe((res) => {
+    this.dialog.open<MatchDialog, CardTxn, CardTxn>(MatchDialog, { data: t, width: '680px', maxWidth: '94vw' }).afterClosed().subscribe((res) => {
       if (!res) return;
       this.snack.open(`Matched to ${res.match?.claimNumber}`, undefined, { duration: 3000 });
       void this.refresh();
     });
   }
   protected openIgnore(t: CardTxn) {
-    this.dialog.open<IgnoreDialog, CardTxn, CardTxn>(IgnoreDialog, { data: t }).afterClosed().subscribe((res) => {
+    this.dialog.open<IgnoreDialog, CardTxn, CardTxn>(IgnoreDialog, { data: t, width: '560px', maxWidth: '94vw' }).afterClosed().subscribe((res) => {
       if (!res) return;
       this.snack.open('Charge ignored', 'Undo', { duration: 5000 }).onAction().subscribe(() => void this.restore(res));
       void this.refresh();
@@ -364,7 +364,7 @@ export class CardsPage implements OnInit {
   }
   protected assign(c: { cardLast4: string; count: number; totalPaise: number }) {
     this.dialog
-      .open<AssignCardDialog, typeof c, { assigned: number; matched: number; holderName: string }>(AssignCardDialog, { data: c })
+      .open<AssignCardDialog, typeof c, { assigned: number; matched: number; holderName: string }>(AssignCardDialog, { data: c, width: '520px', maxWidth: '94vw' })
       .afterClosed()
       .subscribe((res) => {
         if (!res) return;

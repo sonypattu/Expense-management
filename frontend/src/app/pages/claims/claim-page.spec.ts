@@ -220,7 +220,7 @@ describe('ClaimPage as an approver', () => {
     await wait();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.card-chip.linked')?.textContent).toContain('Company card ending 3186 · matched to the statement charge on 2026-12-12');
+    expect(el.querySelector('.card-chip.linked')?.textContent).toContain('Company card ending 3186 · matched to the statement charge on 12 Dec 2026');
     expect(el.querySelector('.total-split')?.textContent).toContain('₹0 to reimburse');
   });
 });
