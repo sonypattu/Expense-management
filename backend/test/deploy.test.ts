@@ -15,7 +15,7 @@ describe('serving the web app on the same origin', () => {
     fs.writeFileSync(path.join(dir, 'favicon.ico'), 'x');
   });
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const app = () => createApp({ checkDb: async () => true, corsOrigins: [], logLevel: 'silent', webDir: dir });
+  const app = () => createApp({ checkDb: async () => {}, corsOrigins: [], logLevel: 'silent', webDir: dir });
 
   it('serves index.html for the app and its deep links, never cached', async () => {
     for (const url of ['/', '/claims/123', '/cards?tab=imports']) {
@@ -50,7 +50,7 @@ describe('serving the web app on the same origin', () => {
   });
 
   it('refuses to start if the web build is missing', () => {
-    expect(() => createApp({ checkDb: async () => true, corsOrigins: [], logLevel: 'silent', webDir: path.join(dir, 'nope') })).toThrow(/build the frontend/);
+    expect(() => createApp({ checkDb: async () => {}, corsOrigins: [], logLevel: 'silent', webDir: path.join(dir, 'nope') })).toThrow(/build the frontend/);
   });
 });
 
