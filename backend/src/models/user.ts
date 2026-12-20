@@ -15,6 +15,8 @@ const userSchema = new Schema(
     departmentId: { type: Schema.Types.ObjectId, ref: 'Department', required: true },
     managerId: { type: Schema.Types.ObjectId, ref: 'User' },
     employeeCode: { type: String, trim: true },
+    /** Last four digits of the corporate cards issued to this person (never the full number). */
+    cardLast4s: { type: [{ type: String, match: /^\d{4}$/ }], default: [] },
     status: { type: String, enum: ['invited', 'active', 'disabled'], default: 'invited' },
     lastLoginAt: Date,
     // invitations: only the SHA-256 hash of the invite token is stored
@@ -27,6 +29,7 @@ const userSchema = new Schema(
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ orgId: 1, status: 1 });
 userSchema.index({ orgId: 1, managerId: 1 });
+userSchema.index({ orgId: 1, cardLast4s: 1 });
 
 // Never leak the password hash in API responses.
 userSchema.set('toJSON', {

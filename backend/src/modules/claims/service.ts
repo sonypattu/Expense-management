@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { AppError } from '../../middleware/errors';
 import { Category, Claim, ClaimEvent, Receipt, User, type ClaimStatus } from '../../models';
+import { reimbursableOf } from '../../models/claim';
 import { evaluateClaim, type CategoryForPolicy, type HistoryItem, type Violation } from '../policy/evaluate';
 import { toReceiptDto, type ReceiptDto } from '../receipts/routes';
 import { nextClaimNumber } from './numbering';
@@ -9,6 +10,7 @@ import { canDecide, levelOf, type Level } from '../approvals/rules';
 import { notify, notifySubmitted } from '../notifications/service';
 import { checkAlertsForClaim } from '../budgets/service';
 import type { ClaimInput } from './schemas';
+import { autoMatch, cardLinksForClaim, carryLinks, releaseForClaim } from '../cards/service';
 
 export const EDITABLE: ClaimStatus[] = ['DRAFT', 'RETURNED'];
 /** Claims that count towards day/month limits. */
@@ -118,15 +120,26 @@ export async function updateDraft(orgId: Types.ObjectId, actorId: Types.ObjectId
   if (!EDITABLE.includes(claim.status as ClaimStatus)) {
     throw new AppError(409, 'NOT_EDITABLE', 'Only draft or returned claims can be edited');
   }
-  const { items } = await prepareItems(orgId, actorId, input, claim);
+  const prepared = await prepareItems(orgId, actorId, input, claim);
+  // card charges stay linked to bills whose amount, date and payment mode did not change
+  const items = carryLinks(claim.items, prepared.items);
   const updated = await Claim.findOneAndUpdate(
     { _id: id, orgId, status: { $in: EDITABLE } },
     {
-      $set: { title: input.title, purpose: input.purpose || undefined, projectCode: input.projectCode || undefined, items },
+      // updates skip the model's validate hook, so the totals are set here
+      $set: {
+        title: input.title,
+        purpose: input.purpose || undefined,
+        projectCode: input.projectCode || undefined,
+        items,
+        totalPaise: items.reduce((sum, i) => sum + i.amountPaise, 0),
+        reimbursablePaise: reimbursableOf(items),
+      },
     },
     { new: true, runValidators: true },
   );
   if (!updated) throw new AppError(409, 'NOT_EDITABLE', 'This claim changed meanwhile; reload and try again');
+  await releaseForClaim(orgId, id, actorId, 'the bill was changed or removed', items.filter((i) => i.cardTransactionId).map((i) => ({ itemId: String(i._id), txnId: String(i.cardTransactionId) })));
   if (claim.status === 'RETURNED') {
     await ClaimEvent.create({ orgId, claimId: id, actorId, type: 'updated', at: new Date() });
   }
@@ -192,6 +205,7 @@ export async function submitClaim(orgId: Types.ObjectId, actorId: Types.ObjectId
   await ClaimEvent.create({ orgId, claimId: id, actorId, type: 'submitted', fromStatus: claim.status, toStatus: 'SUBMITTED', at: now });
   await notifySubmitted(orgId, updated);
   await checkAlertsForClaim(orgId, updated);
+  if (updated.items.some((i) => i.paymentMode === 'corporate_card')) await autoMatch(orgId, { holderIds: [updated.employeeId] });
 }
 
 export async function cancelClaim(orgId: Types.ObjectId, actorId: Types.ObjectId, id: Types.ObjectId, comment?: string) {
@@ -208,6 +222,7 @@ export async function cancelClaim(orgId: Types.ObjectId, actorId: Types.ObjectId
     { new: true },
   );
   if (!updated) throw new AppError(409, 'NOT_CANCELLABLE', 'This claim changed meanwhile; reload and try again');
+  await releaseForClaim(orgId, id, actorId, 'the claim was withdrawn');
   if (claim.status === 'SUBMITTED' && claim.currentApproverId) {
     const employee = await User.findById(claim.employeeId, { name: 1 }).lean();
     await notify(orgId, [claim.currentApproverId], {
@@ -251,9 +266,10 @@ export async function claimDetail(orgId: Types.ObjectId, claim: ClaimLean, viewe
   const userIds = new Set<string>([String(claim.employeeId)]);
   if (claim.currentApproverId) userIds.add(String(claim.currentApproverId));
   claim.approvals.forEach((a) => userIds.add(String(a.approverId)));
-  const [events, cats] = await Promise.all([
+  const [events, cats, cardLinks] = await Promise.all([
     ClaimEvent.find({ orgId, claimId: claim._id }).sort({ at: 1 }).lean(),
     Category.find({ orgId }, { name: 1, icon: 1 }).lean(),
+    cardLinksForClaim(orgId, claim._id),
   ]);
   events.forEach((e) => userIds.add(String(e.actorId)));
   const receiptIds = claim.items.flatMap((i) => i.receiptIds);
@@ -276,6 +292,8 @@ export async function claimDetail(orgId: Types.ObjectId, claim: ClaimLean, viewe
     /** What the viewer may do as an approver right now. */
     myActions: viewer && canDecide(viewer, claim).ok ? ['approve', 'return', 'reject'] : [],
     totalPaise: claim.totalPaise,
+    reimbursablePaise: claim.reimbursablePaise ?? claim.totalPaise,
+    cardPaise: claim.totalPaise - (claim.reimbursablePaise ?? claim.totalPaise),
     currency: claim.currency,
     employee: { id: String(claim.employeeId), name: name.get(String(claim.employeeId)) ?? '' },
     currentApprover: claim.currentApproverId ? { id: String(claim.currentApproverId), name: name.get(String(claim.currentApproverId)) ?? '' } : null,
@@ -295,6 +313,7 @@ export async function claimDetail(orgId: Types.ObjectId, claim: ClaimLean, viewe
       taxPaise: i.taxPaise ?? null,
       gstin: i.gstin ?? '',
       paymentMode: i.paymentMode,
+      card: cardLinks.get(String(i._id)) ?? null,
       receipts: i.receiptIds.map((r) => receiptById.get(String(r))).filter((r): r is ReceiptDto => !!r),
       violations: i.violations,
       justification: i.justification ?? '',
@@ -312,6 +331,7 @@ export function claimSummary(c: Awaited<ReturnType<typeof loadClaim>>, approverN
     title: c.title,
     status: c.status,
     totalPaise: c.totalPaise,
+    reimbursablePaise: c.reimbursablePaise ?? c.totalPaise,
     itemCount: c.items.length,
     firstExpenseDate: c.items.length ? new Date(Math.min(...c.items.map((i) => new Date(i.expenseDate).getTime()))) : null,
     softViolations: violations.filter((v) => v.severity === 'soft').length,
@@ -321,4 +341,21 @@ export function claimSummary(c: Awaited<ReturnType<typeof loadClaim>>, approverN
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   };
+}
+
+/**
+ * Older claims have no reimbursablePaise, and drafts edited before this fix could hold a stale
+ * total. Recomputes both from the bills, once per claim (idempotent).
+ */
+export async function backfillClaimTotals() {
+  await Claim.updateMany({ reimbursablePaise: { $exists: false } }, [
+    {
+      $set: {
+        totalPaise: { $sum: '$items.amountPaise' },
+        reimbursablePaise: {
+          $sum: { $map: { input: '$items', as: 'i', in: { $cond: [{ $eq: ['$$i.paymentMode', 'corporate_card'] }, 0, '$$i.amountPaise'] } } },
+        },
+      },
+    },
+  ]);
 }

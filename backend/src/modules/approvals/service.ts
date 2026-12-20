@@ -6,6 +6,7 @@ import { evaluateClaim } from '../policy/evaluate';
 import { categoryMap, claimSummary, limitHistory, loadClaim } from '../claims/service';
 import { claimLabel, financeUserIds, notify } from '../notifications/service';
 import { PENDING, canDecide, levelOf, type Level } from './rules';
+import { releaseForClaim } from '../cards/service';
 
 export { canDecide, levelOf } from './rules';
 
@@ -81,6 +82,7 @@ export async function decide(orgId: Types.ObjectId, actor: AuthContext, id: Type
     comment: comment.trim() || undefined,
     at: now,
   });
+  if (decision === 'reject') await releaseForClaim(orgId, id, actorId, 'the claim was rejected');
   await notifyDecision(orgId, updated, actor, decision, level, comment.trim());
   return updated;
 }

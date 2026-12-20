@@ -48,6 +48,8 @@ const claimSchema = new Schema(
     status: { type: String, enum: CLAIM_STATUSES, default: 'DRAFT', required: true },
     items: { type: [itemSchema], default: [] },
     totalPaise: { ...paiseField, default: 0 },
+    /** Bills paid with the employee's own money: what the company owes them. Card bills are already paid. */
+    reimbursablePaise: { ...paiseField, default: 0 },
     currency: { type: String, default: 'INR', enum: ['INR'] },
     approvals: { type: [approvalSchema], default: [] },
     currentApproverId: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -60,10 +62,14 @@ const claimSchema = new Schema(
   { timestamps: true },
 );
 
-// Keep the total in sync with the line items.
+// Keep the totals in sync with the line items.
 claimSchema.pre('validate', function () {
   this.totalPaise = this.items.reduce((sum, i) => sum + (i.amountPaise ?? 0), 0);
+  this.reimbursablePaise = reimbursableOf(this.items);
 });
+
+export const reimbursableOf = (items: { amountPaise?: number | null; paymentMode?: string | null }[]) =>
+  items.reduce((sum, i) => sum + (i.paymentMode === 'corporate_card' ? 0 : (i.amountPaise ?? 0)), 0);
 
 claimSchema.index({ orgId: 1, number: 1 }, { unique: true });
 claimSchema.index({ orgId: 1, status: 1, currentApproverId: 1 }); // manager inbox

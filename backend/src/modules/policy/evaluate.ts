@@ -64,8 +64,11 @@ export const istDay = (d: Date) => new Date(d.getTime() + IST_OFFSET_MS).toISOSt
 /** Calendar month in India Standard Time, e.g. "2026-12". */
 export const istMonth = (d: Date) => istDay(d).slice(0, 7);
 
-export const formatInr = (paise: number) =>
-  `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+/** ₹1,50,000 or ₹1,499.50: paise only when there are any, and then always two digits. */
+export const formatInr = (paise: number) => {
+  const digits = paise % 100 === 0 ? 0 : 2;
+  return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+};
 
 /**
  * Evaluates every line item of a claim. Returns one violation list per item, in item order.

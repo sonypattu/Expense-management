@@ -3,12 +3,14 @@ import { connectDb, disconnectDb, pingDb } from './db/connection';
 import { createApp } from './app';
 import './models'; // register schemas so indexes are built on connect
 import { backfillCurrentLevel } from './modules/approvals/service';
+import { backfillClaimTotals } from './modules/claims/service';
 
 async function main() {
   const env = loadEnv();
   await connectDb({ uri: env.MONGODB_URI, dbName: env.MONGODB_DB });
   console.log('Connected to MongoDB');
   await backfillCurrentLevel();
+  await backfillClaimTotals();
 
   const app = createApp({
     checkDb: pingDb,

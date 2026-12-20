@@ -88,9 +88,16 @@ async function labelsFor(orgId: Types.ObjectId, groupBy: GroupBy, ids: unknown[]
 /** Headline numbers for the period. */
 export async function summary(f: ReportFilter) {
   const [byStatus, approvedBills, approvalTimes] = await Promise.all([
-    Claim.aggregate<{ _id: string; total: number; bills: number; claims: Types.ObjectId[] }>([
+    Claim.aggregate<{ _id: { status: string; card: boolean }; total: number; bills: number; claims: Types.ObjectId[] }>([
       ...billsPipeline(f, [...SPENT, ...COMMITTED, 'REJECTED']),
-      { $group: { _id: '$status', total: { $sum: '$items.amountPaise' }, bills: { $sum: 1 }, claims: { $addToSet: '$_id' } } },
+      {
+        $group: {
+          _id: { status: '$status', card: { $eq: ['$items.paymentMode', 'corporate_card'] } },
+          total: { $sum: '$items.amountPaise' },
+          bills: { $sum: 1 },
+          claims: { $addToSet: '$_id' },
+        },
+      },
     ]),
     Claim.aggregate<{ _id: null; bills: number; overLimit: number }>([
       ...billsPipeline(f, SPENT),
@@ -104,16 +111,19 @@ export async function summary(f: ReportFilter) {
     ]),
     approvalDurations(f),
   ]);
-  const get = (statuses: ClaimStatus[]) => byStatus.filter((r) => statuses.includes(r._id as ClaimStatus));
-  const total = (statuses: ClaimStatus[]) => get(statuses).reduce((s, r) => s + r.total, 0);
+  const get = (statuses: ClaimStatus[], card?: boolean) =>
+    byStatus.filter((r) => statuses.includes(r._id.status as ClaimStatus) && (card === undefined || r._id.card === card));
+  const total = (statuses: ClaimStatus[], card?: boolean) => get(statuses, card).reduce((s, r) => s + r.total, 0);
   const claims = (statuses: ClaimStatus[]) => new Set(get(statuses).flatMap((r) => r.claims.map(String))).size;
   const bills = approvedBills[0];
   return {
     from: f.from,
     to: f.to,
     approvedPaise: total(SPENT),
-    reimbursedPaise: total(['REIMBURSED']),
-    awaitingPaymentPaise: total(['FINANCE_APPROVED']),
+    // approved = reimbursed + awaiting payment (own money) + paid on company cards
+    reimbursedPaise: total(['REIMBURSED'], false),
+    awaitingPaymentPaise: total(['FINANCE_APPROVED'], false),
+    cardPaise: total(SPENT, true),
     pendingApprovalPaise: total(COMMITTED),
     approvedClaims: claims(SPENT),
     rejectedClaims: claims(['REJECTED']),

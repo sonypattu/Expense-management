@@ -212,7 +212,8 @@ describe('reimbursements, budgets and reports (MongoDB)', { skip: !uri && 'set M
       const res = await request(app).get(`/api/v1/reports/summary?from=${from}&to=${to}`).set(as('anita'));
       assert.equal(res.status, 200, JSON.stringify(res.body));
       assert.ok(res.body.approvedPaise > 0);
-      assert.equal(res.body.approvedPaise, res.body.reimbursedPaise + res.body.awaitingPaymentPaise);
+      assert.equal(res.body.approvedPaise, res.body.reimbursedPaise + res.body.awaitingPaymentPaise + res.body.cardPaise);
+      assert.ok(res.body.cardPaise > 0, "the demo company has company card spend");
       assert.ok(res.body.avgApprovalDays > 0);
       assert.ok(res.body.overLimitPercent >= 0 && res.body.overLimitPercent <= 100);
     });

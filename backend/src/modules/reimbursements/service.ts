@@ -6,6 +6,9 @@ import { notify } from '../notifications/service';
 import { formatInr } from '../policy/evaluate';
 import { paiseToDecimal, toCsv } from '../../lib/csv';
 
+/** What the company owes for a claim: its own-money bills. Company card bills are already paid. */
+const payable = (c: { totalPaise: number; reimbursablePaise?: number | null }) => c.reimbursablePaise ?? c.totalPaise;
+
 
 /** Next payout batch number for the organisation, e.g. PAY-2026-0007. */
 export async function nextBatchNumber(orgId: Types.ObjectId, now = new Date()): Promise<string> {
@@ -16,7 +19,7 @@ export async function nextBatchNumber(orgId: Types.ObjectId, now = new Date()): 
 
 /** Approved claims not yet in a payout batch, grouped by employee. */
 export async function readyToPay(orgId: Types.ObjectId) {
-  const claims = await Claim.find({ orgId, status: 'FINANCE_APPROVED', reimbursementBatchId: null }).sort({ submittedAt: 1 }).lean();
+  const claims = await Claim.find({ orgId, status: 'FINANCE_APPROVED', reimbursementBatchId: null, reimbursablePaise: { $gt: 0 } }).sort({ submittedAt: 1 }).lean();
   const users = await User.find({ orgId, _id: { $in: [...new Set(claims.map((c) => String(c.employeeId)))] } }, { name: 1, email: 1, employeeCode: 1, departmentId: 1 }).lean();
   const depts = await Department.find({ orgId }, { name: 1 }).lean();
   const deptName = new Map(depts.map((d) => [String(d._id), d.name]));
@@ -34,8 +37,8 @@ export async function readyToPay(orgId: Types.ObjectId) {
     }
     const g = byEmployee.get(key)!;
     const approvedAt = [...c.approvals].reverse().find((a) => a.level === 'finance' && a.decision === 'approved')?.at ?? null;
-    g.claims.push({ id: String(c._id), number: c.number, title: c.title, totalPaise: c.totalPaise, approvedAt });
-    g.totalPaise += c.totalPaise;
+    g.claims.push({ id: String(c._id), number: c.number, title: c.title, totalPaise: payable(c), approvedAt });
+    g.totalPaise += payable(c);
   }
   const groups = [...byEmployee.values()].sort((a, b) => a.employee.name.localeCompare(b.employee.name));
   return { groups, totalPaise: groups.reduce((s, g) => s + g.totalPaise, 0), claimCount: claims.length };
@@ -46,13 +49,13 @@ export async function createBatch(orgId: Types.ObjectId, actorId: Types.ObjectId
   const batchId = new Types.ObjectId();
   // Claim each claim for this batch atomically, so two finance users can't pay the same claim twice.
   const reserved = await Claim.updateMany(
-    { orgId, _id: { $in: ids }, status: 'FINANCE_APPROVED', reimbursementBatchId: null },
+    { orgId, _id: { $in: ids }, status: 'FINANCE_APPROVED', reimbursementBatchId: null, reimbursablePaise: { $gt: 0 } },
     { $set: { reimbursementBatchId: batchId } },
   );
   if (reserved.modifiedCount === 0) {
     throw new AppError(409, 'NOTHING_TO_PAY', 'None of these claims are waiting for payment any more; reload the list');
   }
-  const claims = await Claim.find({ orgId, reimbursementBatchId: batchId }, { totalPaise: 1, employeeId: 1 }).lean();
+  const claims = await Claim.find({ orgId, reimbursementBatchId: batchId }, { totalPaise: 1, reimbursablePaise: 1, employeeId: 1 }).lean();
   try {
     const batch = await ReimbursementBatch.create({
       _id: batchId,
@@ -61,7 +64,7 @@ export async function createBatch(orgId: Types.ObjectId, actorId: Types.ObjectId
       claimIds: claims.map((c) => c._id),
       claimCount: claims.length,
       employeeCount: new Set(claims.map((c) => String(c.employeeId))).size,
-      totalPaise: claims.reduce((s, c) => s + c.totalPaise, 0),
+      totalPaise: claims.reduce((s, c) => s + payable(c), 0),
       createdBy: actorId,
       note: note || undefined,
     });
@@ -105,7 +108,7 @@ export async function markPaid(orgId: Types.ObjectId, actorId: Types.ObjectId, i
   for (const c of claims) {
     const k = String(c.employeeId);
     const e = perEmployee.get(k) ?? { total: 0, numbers: [], firstClaim: c._id };
-    e.total += c.totalPaise;
+    e.total += payable(c);
     e.numbers.push(c.number);
     perEmployee.set(k, e);
   }
@@ -138,7 +141,7 @@ interface BatchLike {
 export async function batchDetail(orgId: Types.ObjectId, id: Types.ObjectId) {
   const batch = await ReimbursementBatch.findOne({ _id: id, orgId }).lean();
   if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch not found');
-  const claims = await Claim.find({ orgId, _id: { $in: batch.claimIds } }, { number: 1, title: 1, totalPaise: 1, employeeId: 1, status: 1 }).sort({ number: 1 }).lean();
+  const claims = await Claim.find({ orgId, _id: { $in: batch.claimIds } }, { number: 1, title: 1, totalPaise: 1, reimbursablePaise: 1, employeeId: 1, status: 1 }).sort({ number: 1 }).lean();
   const users = await User.find({ orgId, _id: { $in: [...new Set([...claims.map((c) => String(c.employeeId)), String(batch.createdBy), ...(batch.paidBy ? [String(batch.paidBy)] : [])])] } }, { name: 1, email: 1, employeeCode: 1, departmentId: 1 }).lean();
   const depts = await Department.find({ orgId }, { name: 1 }).lean();
   const deptName = new Map(depts.map((d) => [String(d._id), d.name]));
@@ -149,8 +152,8 @@ export async function batchDetail(orgId: Types.ObjectId, id: Types.ObjectId) {
     const u = userById.get(k);
     if (!lines.has(k)) lines.set(k, { employee: { id: k, name: u?.name ?? '', email: u?.email ?? '', employeeCode: u?.employeeCode ?? null, departmentName: u ? (deptName.get(String(u.departmentId)) ?? '') : '' }, totalPaise: 0, claims: [] });
     const l = lines.get(k)!;
-    l.claims.push({ id: String(c._id), number: c.number, title: c.title, totalPaise: c.totalPaise, status: c.status });
-    l.totalPaise += c.totalPaise;
+    l.claims.push({ id: String(c._id), number: c.number, title: c.title, totalPaise: payable(c), status: c.status });
+    l.totalPaise += payable(c);
   }
   return {
     ...batchSummary(batch, userById),

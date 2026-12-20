@@ -11,6 +11,8 @@ import {
   Receipt,
   ReimbursementBatch,
   Counter,
+  CardImport,
+  CardTransaction,
   TENANT_MODELS,
   User,
   type ClaimStatus,
@@ -69,15 +71,15 @@ const DEPARTMENTS = [
 
 type DeptCode = (typeof DEPARTMENTS)[number]['code'];
 
-const USERS: { key: string; name: string; email: string; roles: Role[]; dept: DeptCode; manager?: string; code: string }[] = [
+const USERS: { key: string; name: string; email: string; roles: Role[]; dept: DeptCode; manager?: string; code: string; card?: string }[] = [
   { key: 'anita', name: 'Anita Rao', email: 'anita.rao@acme.example', roles: ['employee', 'finance', 'admin'], dept: 'FIN', code: 'AC001' },
   { key: 'deepak', name: 'Deepak Kumar', email: 'deepak.kumar@acme.example', roles: ['employee', 'finance'], dept: 'FIN', manager: 'anita', code: 'AC002' },
-  { key: 'rahul', name: 'Rahul Mehta', email: 'rahul.mehta@acme.example', roles: ['employee', 'manager'], dept: 'ENG', code: 'AC010' },
-  { key: 'sneha', name: 'Sneha Iyer', email: 'sneha.iyer@acme.example', roles: ['employee'], dept: 'ENG', manager: 'rahul', code: 'AC011' },
+  { key: 'rahul', name: 'Rahul Mehta', email: 'rahul.mehta@acme.example', roles: ['employee', 'manager'], dept: 'ENG', code: 'AC010', card: '4021' },
+  { key: 'sneha', name: 'Sneha Iyer', email: 'sneha.iyer@acme.example', roles: ['employee'], dept: 'ENG', manager: 'rahul', code: 'AC011', card: '3186' },
   { key: 'arjun', name: 'Arjun Nair', email: 'arjun.nair@acme.example', roles: ['employee'], dept: 'ENG', manager: 'rahul', code: 'AC012' },
-  { key: 'kavya', name: 'Kavya Reddy', email: 'kavya.reddy@acme.example', roles: ['employee', 'manager'], dept: 'SAL', code: 'AC020' },
-  { key: 'vikram', name: 'Vikram Singh', email: 'vikram.singh@acme.example', roles: ['employee'], dept: 'SAL', manager: 'kavya', code: 'AC021' },
-  { key: 'meera', name: 'Meera Joshi', email: 'meera.joshi@acme.example', roles: ['employee'], dept: 'SAL', manager: 'kavya', code: 'AC022' },
+  { key: 'kavya', name: 'Kavya Reddy', email: 'kavya.reddy@acme.example', roles: ['employee', 'manager'], dept: 'SAL', code: 'AC020', card: '7733' },
+  { key: 'vikram', name: 'Vikram Singh', email: 'vikram.singh@acme.example', roles: ['employee'], dept: 'SAL', manager: 'kavya', code: 'AC021', card: '5528' },
+  { key: 'meera', name: 'Meera Joshi', email: 'meera.joshi@acme.example', roles: ['employee'], dept: 'SAL', manager: 'kavya', code: 'AC022', card: '9104' },
 ];
 
 interface CategorySeed {
@@ -105,6 +107,9 @@ const CATEGORY_EXTRAS: Record<string, { range: [number, number]; weight: Partial
   FUEL: { range: [500, 2500], weight: { SAL: 3, ENG: 1 }, merchants: ['Highway Fuels', 'City Petro'] },
   ALCOHOL: { range: [0, 0], weight: {}, merchants: [] },
 };
+
+/** Categories cardholders pay with the company card. */
+const CARD_CATEGORIES = ['FLIGHT', 'HOTEL', 'FUEL'];
 
 const CATEGORIES: CategorySeed[] = DEFAULT_CATEGORIES.map((c) => ({ ...c, ...CATEGORY_EXTRAS[c.code] }));
 
@@ -170,6 +175,7 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
       departmentId: deptIds[u.dept],
       managerId: u.manager ? userIds[u.manager] : undefined,
       employeeCode: u.code,
+      cardLast4s: u.card ? [u.card] : [],
       status: 'active',
       passwordHash,
     })),
@@ -286,7 +292,8 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
             expenseDate,
             amountPaise: amount,
             taxPaise: Math.round(amount * 0.05),
-            paymentMode: 'personal',
+            // cardholders put travel and fuel on the company card
+            paymentMode: u.card && CARD_CATEGORIES.includes(cat.code) ? 'corporate_card' : 'personal',
             receiptIds,
           });
         }
@@ -334,6 +341,9 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
         else if (m.offset >= 2) status = roll < 0.06 ? 'REJECTED' : 'REIMBURSED';
         else if (m.offset === 1) status = roll < 0.05 ? 'REJECTED' : roll < 0.45 ? 'FINANCE_APPROVED' : 'REIMBURSED';
         else status = intended!;
+        // a claim paid entirely on the company card has nothing to reimburse: it ends at final approval
+        const ownMoney = items.reduce((sum, it) => sum + (it.paymentMode === 'corporate_card' ? 0 : (it.amountPaise as number)), 0);
+        if (status === 'REIMBURSED' && ownMoney === 0) status = 'FINANCE_APPROVED';
 
         // ---- build approvals and the audit trail consistently with the state ----
         const claimId = new Types.ObjectId();
@@ -406,6 +416,7 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
           status,
           items,
           totalPaise: items.reduce((s, it) => s + (it.amountPaise as number), 0),
+          reimbursablePaise: ownMoney,
           approvals,
           currentApproverId,
           currentLevel: status === 'SUBMITTED' ? (managerStage ? 'manager' : 'finance') : status === 'MANAGER_APPROVED' ? 'finance' : undefined,
@@ -451,7 +462,7 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
       claimIds: group.map((c) => c._id),
       claimCount: group.length,
       employeeCount: new Set(group.map((c) => String(c.employeeId))).size,
-      totalPaise: group.reduce((sum, c) => sum + (c.totalPaise as number), 0),
+      totalPaise: group.reduce((sum, c) => sum + (c.reimbursablePaise as number), 0),
       status: 'paid',
       createdBy: finance,
       paidBy: finance,
@@ -462,11 +473,16 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
     });
   }
 
+  // ---- company card statements already imported for earlier months ----
+  const { cardImports, cardTxns } = seedCardStatements({ orgId, now, claims, cardholders: USERS.filter((u) => u.card).map((u) => ({ id: userIds[u.key], card: u.card! })), uploader: finance, currentMonthStart: months.find((m) => m.offset === 0)!.start });
+
   await Receipt.insertMany(receipts);
   await Claim.insertMany(claims, { timestamps: false } as never);
   await ReimbursementBatch.insertMany(batches, { timestamps: false } as never);
   await Counter.insertMany([...payoutSeq.entries()].map(([year, seq]) => ({ orgId, key: `payout-${year}`, seq })));
   await ClaimEvent.insertMany(events);
+  await CardImport.insertMany(cardImports, { timestamps: false } as never);
+  await CardTransaction.insertMany(cardTxns, { timestamps: false } as never);
 
   const counts = {
     departments: DEPARTMENTS.length,
@@ -477,7 +493,127 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
     claimEvents: events.length,
     receipts: receipts.length,
     payoutBatches: batches.length,
+    cardStatements: cardImports.length,
+    cardTransactions: cardTxns.length,
   };
   log(`Demo company created: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(', ')}`);
   return { created: true, orgId: orgId.toHexString(), counts, logins: USERS.map((u) => ({ email: u.email, roles: u.roles })) };
+}
+
+const CITIES = ['MUMBAI', 'BENGALURU', 'HYDERABAD', 'PUNE', 'CHENNAI'];
+const ymdIst = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+/**
+ * Card statements for the months before this one, as if finance imported them on the 3rd of the
+ * following month: card bills on submitted claims are matched, rejected claims' charges were
+ * ignored (recovered from salary), and a few charges are still waiting for a claim, including
+ * one on a card nobody has been given yet. This month's card bills are left for the sample
+ * statement, so importing it shows automatic matching.
+ */
+function seedCardStatements(o: {
+  orgId: Types.ObjectId;
+  now: Date;
+  claims: Record<string, unknown>[];
+  cardholders: { id: Types.ObjectId; card: string }[];
+  uploader: Types.ObjectId;
+  currentMonthStart: Date;
+}) {
+  const cardOf = new Map(o.cardholders.map((h) => [String(h.id), h.card]));
+  const txns: Record<string, unknown>[] = [];
+  let ref = 51_000_000;
+  const add = (t: { holder?: Types.ObjectId; card: string; date: Date; merchant: string; amount: number; status: 'matched' | 'unmatched' | 'ignored'; claimId?: Types.ObjectId; itemId?: Types.ObjectId; ignoredReason?: string }) => {
+    const ymd = ymdIst(t.date);
+    const reference = String(ref++);
+    const txnDate = new Date(`${ymd}T12:00:00+05:30`);
+    txns.push({
+      _id: new Types.ObjectId(),
+      orgId: o.orgId,
+      cardLast4: t.card,
+      holderUserId: t.holder,
+      txnDate,
+      merchant: t.merchant,
+      reference,
+      amountPaise: t.amount,
+      currency: 'INR',
+      dedupeKey: createHash('sha256').update(`seed|${t.card}|${ymd}|${t.amount}|${reference}`).digest('hex').slice(0, 40),
+      status: t.status,
+      matchedClaimId: t.claimId,
+      matchedItemId: t.itemId,
+      matchedBy: t.status === 'matched' ? 'auto' : undefined,
+      ignoredReason: t.ignoredReason,
+      ignoredByUserId: t.status === 'ignored' ? o.uploader : undefined,
+    });
+    return txns[txns.length - 1];
+  };
+
+  for (const c of o.claims) {
+    const card = cardOf.get(String(c.employeeId));
+    if (!card || !['SUBMITTED', 'MANAGER_APPROVED', 'FINANCE_APPROVED', 'REIMBURSED', 'REJECTED'].includes(c.status as string)) continue;
+    for (const it of c.items as Record<string, unknown>[]) {
+      const date = it.expenseDate as Date;
+      if (it.paymentMode !== 'corporate_card' || date >= o.currentMonthStart) continue;
+      const merchant = `${String(it.merchant).toUpperCase()} ${CITIES[txns.length % CITIES.length]}`;
+      if (c.status === 'REJECTED') {
+        add({ holder: c.employeeId as Types.ObjectId, card, date, merchant, amount: it.amountPaise as number, status: 'ignored', ignoredReason: 'Claim rejected; amount recovered from salary' });
+      } else {
+        const t = add({ holder: c.employeeId as Types.ObjectId, card, date, merchant, amount: it.amountPaise as number, status: 'matched', claimId: c._id as Types.ObjectId, itemId: it._id as Types.ObjectId });
+        it.cardTransactionId = t._id;
+      }
+    }
+  }
+
+  // charges nobody has claimed yet: one per cardholder last month, and one on an unassigned card
+  const lastMonth = (day: number) => new Date(o.currentMonthStart.getTime() - day * 86_400_000);
+  const unclaimed = [
+    { merchant: 'BLUEJET AIR ONLINE', amount: 487_500 },
+    { merchant: 'CITY PETRO NH65', amount: 186_000 },
+    { merchant: 'LAKEVIEW SUITES PUNE', amount: 642_000 },
+    { merchant: 'INDIFLY WEB BOOKING', amount: 712_900 },
+    { merchant: 'RESIDENCY COMFORTS', amount: 395_000 },
+  ];
+  o.cardholders.forEach((h, i) => {
+    const u = unclaimed[i % unclaimed.length];
+    add({ holder: h.id, card: h.card, date: lastMonth(4 + i * 3), merchant: u.merchant, amount: u.amount, status: 'unmatched' });
+  });
+  add({ card: '2290', date: lastMonth(8), merchant: 'TECHKART ACCESSORIES', amount: 349_900, status: 'unmatched' });
+
+  // one import per statement month, recorded on the 3rd of the next month
+  const byMonth = new Map<string, Record<string, unknown>[]>();
+  for (const t of txns) {
+    const key = ymdIst(t.txnDate as Date).slice(0, 7);
+    byMonth.set(key, [...(byMonth.get(key) ?? []), t]);
+  }
+  const imports: Record<string, unknown>[] = [];
+  for (const [month, list] of [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const [y, m] = month.split('-').map(Number);
+    const next = new Date(Date.UTC(m === 12 ? y + 1 : y, m === 12 ? 0 : m, 3, 5, 0));
+    const at = new Date(Math.min(next.getTime(), o.now.getTime() - 3600_000));
+    const importId = new Types.ObjectId();
+    list.forEach((t) => {
+      t.importId = importId;
+      t.createdAt = at;
+      t.updatedAt = at;
+      if (t.status === 'matched') t.matchedAt = at;
+    });
+    const dates = list.map((t) => (t.txnDate as Date).getTime());
+    imports.push({
+      _id: importId,
+      orgId: o.orgId,
+      fileName: `corporate-card-statement-${month}.csv`,
+      uploadedBy: o.uploader,
+      rowCount: list.length + 1,
+      importedCount: list.length,
+      duplicateCount: 0,
+      skippedCount: 1, // the monthly card payment line
+      errorCount: 0,
+      autoMatchedCount: list.filter((t) => t.status === 'matched').length,
+      totalPaise: list.reduce((s, t) => s + (t.amountPaise as number), 0),
+      firstTxnDate: new Date(Math.min(...dates)),
+      lastTxnDate: new Date(Math.max(...dates)),
+      errors: [],
+      createdAt: at,
+      updatedAt: at,
+    });
+  }
+  return { cardImports: imports, cardTxns: txns };
 }

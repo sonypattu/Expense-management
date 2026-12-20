@@ -11,6 +11,8 @@ export { Counter } from './counter';
 export { Notification } from './notification';
 export type { NotificationDoc } from './notification';
 export { ReimbursementBatch } from './reimbursement-batch';
+export { CardImport } from './card-import';
+export { CardTransaction, CARD_TXN_STATUSES, type CardTxnStatus } from './card-transaction';
 export * from './common';
 
 import { Organization } from './organization';
@@ -25,9 +27,11 @@ import { RefreshToken } from './refresh-token';
 import { Counter } from './counter';
 import { Notification } from './notification';
 import { ReimbursementBatch } from './reimbursement-batch';
+import { CardImport } from './card-import';
+import { CardTransaction } from './card-transaction';
 
 /** All models, for index syncing and tenant-wide cleanup. Later milestones add the rest. */
-export const ALL_MODELS = [Organization, Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification, ReimbursementBatch];
+export const ALL_MODELS = [Organization, Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification, ReimbursementBatch, CardImport, CardTransaction];
 
 /** Tenant-owned models (every document has orgId). */
-export const TENANT_MODELS = [Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification, ReimbursementBatch];
+export const TENANT_MODELS = [Department, User, Category, Receipt, Claim, ClaimEvent, Budget, RefreshToken, Counter, Notification, ReimbursementBatch, CardImport, CardTransaction];
