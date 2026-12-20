@@ -44,11 +44,13 @@ function statementText(req: Request): { name: string; text: string } {
   const file = req.file;
   if (!file?.buffer.length) throw new AppError(400, 'BAD_UPLOAD', 'Choose a CSV file to upload');
   const name = file.originalname || 'statement.csv';
+  // an Excel workbook (zip) or old .xls (OLE): the most common mistake, so say exactly what to do
+  const magic = file.buffer.subarray(0, 4).toString('latin1');
+  if (magic === 'PK\u0003\u0004' || magic === '\u00d0\u00cf\u0011\u00e0' || /\.xlsx?$/i.test(name)) {
+    throw new AppError(415, 'UNSUPPORTED_TYPE', 'This looks like an Excel workbook. Save it as CSV first (File → Save As → CSV).');
+  }
   if (!/\.(csv|txt)$/i.test(name) && !/csv|text\/plain/.test(file.mimetype)) {
     throw new AppError(415, 'UNSUPPORTED_TYPE', 'Upload the statement as a CSV file. In Excel, use File → Save As → CSV.');
-  }
-  if (file.buffer.subarray(0, 4).toString('latin1') === 'PK\u0003\u0004') {
-    throw new AppError(415, 'UNSUPPORTED_TYPE', 'This looks like an Excel workbook. Save it as CSV first (File → Save As → CSV).');
   }
   let text = file.buffer.toString('utf8');
   if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(file.buffer);

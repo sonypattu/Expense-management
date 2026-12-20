@@ -63,8 +63,11 @@ describe('reimbursements, budgets and reports (MongoDB)', { skip: !uri && 'set M
     it('lists approved claims ready to pay, grouped by employee', async () => {
       const res = await request(app).get('/api/v1/reimbursements/ready').set(as('anita'));
       assert.equal(res.status, 200);
-      const expected = await Claim.countDocuments({ status: 'FINANCE_APPROVED' });
+      // claims paid entirely on the company card have nothing to pay back
+      const expected = await Claim.countDocuments({ status: 'FINANCE_APPROVED', reimbursablePaise: { $gt: 0 } });
       assert.equal(res.body.claimCount, expected);
+      const owed = (await Claim.find({ status: 'FINANCE_APPROVED' }).lean()).reduce((s, c) => s + c.reimbursablePaise, 0);
+      assert.equal(res.body.totalPaise, owed, 'only own-money bills are paid out');
       assert.equal(res.body.totalPaise, res.body.groups.reduce((s: number, g: { totalPaise: number }) => s + g.totalPaise, 0));
     });
 

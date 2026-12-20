@@ -71,6 +71,15 @@ const EXTRA_ROLES: { role: Role; label: string; hint: string }[] = [
           <mat-label>Employee code (optional)</mat-label>
           <input matInput formControlName="employeeCode" />
         </mat-form-field>
+        @if (data.user) {
+          <mat-form-field appearance="outline">
+            <mat-label>Company cards (optional)</mat-label>
+            <input matInput formControlName="cards" placeholder="Last 4 digits, e.g. 4021 or 4021, 7733" />
+            <mat-hint>Only the last 4 digits. Used to match card statement charges to this person's claims.</mat-hint>
+            @if (form.controls.cards.invalid) { <mat-error>Enter the last 4 digits of each card, separated by commas</mat-error> }
+            @if (fieldErrors()['cardLast4s']; as msg) { <mat-hint class="field-error">{{ msg }}</mat-hint> }
+          </mat-form-field>
+        }
 
         <fieldset>
           <legend>Roles</legend>
@@ -118,6 +127,7 @@ export class UserDialog {
     departmentId: [this.data.user?.departmentId ?? this.data.departments[0]?.id ?? '', Validators.required],
     managerId: [(this.data.user?.managerId ?? null) as string | null],
     employeeCode: [this.data.user?.employeeCode ?? ''],
+    cards: [(this.data.user?.cardLast4s ?? []).join(', '), Validators.pattern(/^\s*(\d{4}\s*(,\s*\d{4}\s*)*)?$/)],
   });
 
   protected toggleRole(role: Role, on: boolean) {
@@ -142,6 +152,7 @@ export class UserDialog {
           departmentId: v.departmentId,
           managerId: v.managerId,
           employeeCode: v.employeeCode || null,
+          cardLast4s: v.cards.split(',').map((c) => c.trim()).filter(Boolean),
         });
         this.ref.close({ kind: 'updated', user });
       } else {
