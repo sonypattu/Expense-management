@@ -124,7 +124,7 @@ const DAY = 86_400_000;
         </ng-container>
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Now</th>
-          <td mat-cell *matCellDef="let c"><app-claim-status [status]="c.status" /></td>
+          <td mat-cell *matCellDef="let c"><app-claim-status [status]="c.status" [reimbursablePaise]="c.reimbursablePaise" /></td>
         </ng-container>
         <ng-container matColumnDef="amount">
           <th mat-header-cell *matHeaderCellDef class="num">Amount</th>

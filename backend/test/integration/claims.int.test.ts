@@ -255,7 +255,8 @@ describe('categories, receipts and claims API (MongoDB)', { skip: !uri && 'set M
       assert.equal(res.status, 200);
       const sneha = String((await User.findOne({ email: 'sneha.iyer@acme.example' }).lean())!._id);
       const all = await Claim.find({ employeeId: sneha }).lean();
-      const open = all.filter((c) => ['DRAFT', 'RETURNED', 'SUBMITTED', 'MANAGER_APPROVED', 'FINANCE_APPROVED'].includes(c.status));
+      // claims paid fully on the company card are finished at final approval, so not "open"
+      const open = all.filter((c) => ['DRAFT', 'RETURNED', 'SUBMITTED', 'MANAGER_APPROVED', 'FINANCE_APPROVED'].includes(c.status) && !(c.status === 'FINANCE_APPROVED' && c.reimbursablePaise === 0));
       assert.equal(res.body.total, open.length);
       assert.equal(Object.values(res.body.byStatus as Record<string, { count: number }>).reduce((s, v) => s + v.count, 0), all.length);
     });

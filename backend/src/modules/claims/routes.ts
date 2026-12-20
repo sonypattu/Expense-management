@@ -32,14 +32,28 @@ export function claimsRouter(jwtSecret: string): Router {
     const scope = tenant(req);
     const employeeId = new Types.ObjectId(authOf(req).userId);
     const base = { ...scope, employeeId };
-    const filter = q.status === 'OPEN' ? { ...base, status: { $in: OPEN_STATUSES } } : q.status ? { ...base, status: q.status } : base;
+    // a claim paid entirely on the company card is finished at final approval: nothing is owed
+    const filter: Record<string, unknown> =
+      q.status === 'OPEN'
+        ? { ...base, status: { $in: OPEN_STATUSES }, $nor: [{ status: 'FINANCE_APPROVED', reimbursablePaise: 0 }] }
+        : q.status
+          ? { ...base, status: q.status }
+          : base;
 
     const [claims, total, counts] = await Promise.all([
       Claim.find(filter).sort({ createdAt: -1 }).skip((q.page - 1) * q.pageSize).limit(q.pageSize).lean(),
       Claim.countDocuments(filter),
-      Claim.aggregate<{ _id: string; count: number; totalPaise: number }>([
+      Claim.aggregate<{ _id: string; count: number; totalPaise: number; reimbursablePaise: number; cardOnly: number }>([
         { $match: base },
-        { $group: { _id: '$status', count: { $sum: 1 }, totalPaise: { $sum: '$totalPaise' } } },
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            totalPaise: { $sum: '$totalPaise' },
+            reimbursablePaise: { $sum: { $ifNull: ['$reimbursablePaise', '$totalPaise'] } },
+            cardOnly: { $sum: { $cond: [{ $and: [{ $eq: ['$reimbursablePaise', 0] }, { $gt: ['$totalPaise', 0] }] }, 1, 0] } },
+          },
+        },
       ]),
     ]);
     const approverIds = [...new Set(claims.map((c) => c.currentApproverId).filter(Boolean).map(String))];
@@ -50,7 +64,7 @@ export function claimsRouter(jwtSecret: string): Router {
       page: q.page,
       pageSize: q.pageSize,
       total,
-      byStatus: Object.fromEntries(counts.map((c) => [c._id, { count: c.count, totalPaise: c.totalPaise }])),
+      byStatus: Object.fromEntries(counts.map((c) => [c._id, { count: c.count, totalPaise: c.totalPaise, reimbursablePaise: c.reimbursablePaise, cardOnly: c.cardOnly }])),
     });
   });
 

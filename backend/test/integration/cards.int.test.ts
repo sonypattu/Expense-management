@@ -257,6 +257,20 @@ describe('corporate card statements (MongoDB)', { skip: !uri && 'set MONGODB_URI
     });
   });
 
+  describe('my claims list', () => {
+    it('leaves claims paid fully on the card out of "Open" and counts only own money as owed', async () => {
+      const rahul = await User.findOne({ email: 'rahul.mehta@acme.example' }).lean();
+      const all = await Claim.find({ employeeId: rahul!._id }).lean();
+      const res = await request(app).get('/api/v1/claims?pageSize=100').set(as('rahul'));
+      const fa = res.body.byStatus.FINANCE_APPROVED;
+      const approved = all.filter((c) => c.status === 'FINANCE_APPROVED');
+      assert.equal(fa.reimbursablePaise, approved.reduce((s, c) => s + c.reimbursablePaise, 0));
+      assert.equal(fa.cardOnly, approved.filter((c) => c.reimbursablePaise === 0).length);
+      const open = await request(app).get('/api/v1/claims?status=OPEN&pageSize=100').set(as('rahul'));
+      assert.ok(open.body.items.every((c: { status: string; reimbursablePaise: number }) => !(c.status === 'FINANCE_APPROVED' && c.reimbursablePaise === 0)));
+    });
+  });
+
   describe('start-up backfill', () => {
     it('fills in missing reimbursable totals and repairs stale totals, once', async () => {
       const claim = await Claim.findOne({ 'items.paymentMode': 'corporate_card', 'items.1': { $exists: true } }).lean();

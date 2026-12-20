@@ -25,7 +25,7 @@ import { formatInr } from '../core/money';
                 <p class="attention"><mat-icon aria-hidden="true">undo</mat-icon> {{ count(c, ['RETURNED']) }} returned for changes</p>
               }
               <p><strong>{{ money(sum(c, ['SUBMITTED', 'MANAGER_APPROVED'])) }}</strong> waiting for approval</p>
-              <p><strong>{{ money(sum(c, ['FINANCE_APPROVED'])) }}</strong> approved, to be paid</p>
+              <p><strong>{{ money(owed(c, ['FINANCE_APPROVED'])) }}</strong> approved, to be paid back to you</p>
               @if (count(c, ['DRAFT'])) { <p class="muted">{{ count(c, ['DRAFT']) }} draft(s) not submitted yet</p> }
             } @else {
               <p class="muted">Submit bills with receipts and track them until they're reimbursed.</p>
@@ -110,6 +110,10 @@ export class Dashboard implements OnInit {
 
   protected count(c: ClaimList, statuses: ClaimStatus[]) {
     return statuses.reduce((s, st) => s + (c.byStatus[st]?.count ?? 0), 0);
+  }
+  /** Own-money amounts only: company card bills are never paid back. */
+  protected owed(c: ClaimList, statuses: ClaimStatus[]) {
+    return statuses.reduce((s, st) => s + (c.byStatus[st]?.reimbursablePaise ?? c.byStatus[st]?.totalPaise ?? 0), 0);
   }
   protected sum(c: ClaimList, statuses: ClaimStatus[]) {
     return statuses.reduce((s, st) => s + (c.byStatus[st]?.totalPaise ?? 0), 0);

@@ -41,7 +41,7 @@ const FILTERS: { value: string; label: string; statuses: ClaimStatus[] }[] = [
       </mat-card>
       <mat-card appearance="outlined" class="stat">
         <span class="stat-label">Approved, to be paid</span>
-        <span class="stat-value">{{ money(sum(['FINANCE_APPROVED'])) }}</span>
+        <span class="stat-value">{{ money(owed(['FINANCE_APPROVED'])) }}</span>
       </mat-card>
       <mat-card appearance="outlined" class="stat">
         <span class="stat-label">Needs your attention</span>
@@ -49,13 +49,13 @@ const FILTERS: { value: string; label: string; statuses: ClaimStatus[] }[] = [
       </mat-card>
       <mat-card appearance="outlined" class="stat">
         <span class="stat-label">Reimbursed so far</span>
-        <span class="stat-value">{{ money(sum(['REIMBURSED'])) }}</span>
+        <span class="stat-value">{{ money(owed(['REIMBURSED'])) }}</span>
       </mat-card>
     </div>
 
     <mat-button-toggle-group [value]="filter()" (change)="setFilter($event.value)" aria-label="Filter claims" hideSingleSelectionIndicator>
       @for (f of filters; track f.value) {
-        <mat-button-toggle [value]="f.value">{{ f.label }} <span class="count">{{ f.value ? count(f.statuses) : totalCount() }}</span></mat-button-toggle>
+        <mat-button-toggle [value]="f.value">{{ f.label }} <span class="count">{{ f.value ? count(f.statuses, f.value === 'OPEN') : totalCount() }}</span></mat-button-toggle>
       }
     </mat-button-toggle-group>
 
@@ -85,7 +85,7 @@ const FILTERS: { value: string; label: string; statuses: ClaimStatus[] }[] = [
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let c">
-          <app-claim-status [status]="c.status" />
+          <app-claim-status [status]="c.status" [reimbursablePaise]="c.reimbursablePaise" />
           @if (c.hardViolations) {
             <mat-icon class="flag hard" [matTooltip]="c.hardViolations + ' problem(s) to fix before submitting'" aria-label="Problems to fix">error</mat-icon>
           } @else if (c.softViolations) {
@@ -152,9 +152,15 @@ export class ClaimsList implements OnInit {
     void this.load();
   }
 
-  protected count(statuses: ClaimStatus[]) {
+  protected count(statuses: ClaimStatus[], open = false) {
     const by = this.data()?.byStatus ?? {};
-    return statuses.reduce((s, st) => s + (by[st]?.count ?? 0), 0);
+    // in "Open", claims paid fully on the company card don't count: nothing is left to do
+    return statuses.reduce((s, st) => s + (by[st]?.count ?? 0) - (open && st === 'FINANCE_APPROVED' ? (by[st]?.cardOnly ?? 0) : 0), 0);
+  }
+  /** Own-money amounts only: company card bills are never paid back. */
+  protected owed(statuses: ClaimStatus[]) {
+    const by = this.data()?.byStatus ?? {};
+    return statuses.reduce((s, st) => s + (by[st]?.reimbursablePaise ?? by[st]?.totalPaise ?? 0), 0);
   }
   protected sum(statuses: ClaimStatus[]) {
     const by = this.data()?.byStatus ?? {};
