@@ -4,6 +4,7 @@ import { createApp } from './app';
 import './models'; // register schemas so indexes are built on connect
 import { backfillCurrentLevel } from './modules/approvals/service';
 import { backfillClaimTotals } from './modules/claims/service';
+import { ensureDemo, startDailyDemoReset } from './db/demo-schedule';
 
 async function main() {
   const env = loadEnv();
@@ -11,6 +12,8 @@ async function main() {
   console.log('Connected to MongoDB');
   await backfillCurrentLevel();
   await backfillClaimTotals();
+  if (env.DEMO_DAILY_RESET) await startDailyDemoReset(env.DEMO_RESET_HOUR_IST, console.log);
+  else if (env.SEED_DEMO_ON_START) await ensureDemo(console.log);
 
   const app = createApp({
     checkDb: pingDb,
@@ -26,13 +29,14 @@ async function main() {
       cookieSecure: env.COOKIE_SECURE,
       rateLimitPerMin: env.AUTH_RATE_LIMIT_PER_MIN,
     },
+    webDir: env.WEB_DIR,
   });
   if (env.NODE_ENV !== 'production' && !process.env.JWT_SECRET) {
     console.warn('JWT_SECRET is not set; using an insecure development secret. Set it before deploying.');
   }
 
   const server = app.listen(env.PORT, () => {
-    console.log(`API listening on port ${env.PORT}`);
+    console.log(`API listening on port ${env.PORT}${env.WEB_DIR ? ' (also serving the web app)' : ''}; public URL ${env.APP_URL}`);
   });
 
   const shutdown = (signal: string) => {

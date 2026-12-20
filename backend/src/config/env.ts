@@ -40,11 +40,24 @@ const EnvSchema = z.object({
   // Shows one-click demo logins on the sign-in page (default: on outside production).
   DEMO_LOGIN_ENABLED: z.enum(['true', 'false', '1', '0']).optional(),
   AUTH_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).default(10),
+
+  // ---- deployment ----
+  // Folder with the built web app; when set, the API also serves the app on the same origin.
+  WEB_DIR: z.string().min(1).optional(),
+  // Create the demo company on start-up if it does not exist (idempotent).
+  SEED_DEMO_ON_START: z.enum(['true', 'false', '1', '0']).optional(),
+  // Public demo: recreate the demo company every day at DEMO_RESET_HOUR_IST (and on start-up if it is older than a day).
+  DEMO_DAILY_RESET: z.enum(['true', 'false', '1', '0']).optional(),
+  DEMO_RESET_HOUR_IST: z.coerce.number().int().min(0).max(23).default(3),
+  // Set by Render: the service's public https URL.
+  RENDER_EXTERNAL_URL: z.string().url().optional(),
 });
 
-export type Env = Omit<z.infer<typeof EnvSchema>, 'JWT_SECRET' | 'DEMO_LOGIN_ENABLED'> & {
+export type Env = Omit<z.infer<typeof EnvSchema>, 'JWT_SECRET' | 'DEMO_LOGIN_ENABLED' | 'SEED_DEMO_ON_START' | 'DEMO_DAILY_RESET'> & {
   JWT_SECRET: string;
   DEMO_LOGIN_ENABLED: boolean;
+  SEED_DEMO_ON_START: boolean;
+  DEMO_DAILY_RESET: boolean;
   COOKIE_SECURE: boolean;
 };
 
@@ -59,10 +72,18 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (production && !env.JWT_SECRET) {
     throw new Error('Invalid environment configuration: JWT_SECRET is required in production');
   }
+  // On Render the public URL is known without configuration; an explicit APP_URL wins.
+  const appUrl = source.APP_URL ? env.APP_URL : (env.RENDER_EXTERNAL_URL ?? env.APP_URL);
+  // The app's own origin is always allowed (same-origin deploys need no CORS setting).
+  const origins = new Set([...env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean), new URL(appUrl).origin]);
   return {
     ...env,
+    APP_URL: appUrl,
+    CORS_ORIGINS: [...origins].join(','),
     JWT_SECRET: env.JWT_SECRET ?? DEV_JWT_SECRET,
     DEMO_LOGIN_ENABLED: bool(!production).parse(env.DEMO_LOGIN_ENABLED),
+    SEED_DEMO_ON_START: bool(false).parse(env.SEED_DEMO_ON_START),
+    DEMO_DAILY_RESET: bool(false).parse(env.DEMO_DAILY_RESET),
     COOKIE_SECURE: production,
   };
 }

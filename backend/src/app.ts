@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import pinoHttp from 'pino-http';
 import pino from 'pino';
 import { healthRouter, type DbCheck } from './routes/health';
@@ -20,6 +21,7 @@ import { reimbursementsRouter } from './modules/reimbursements/routes';
 import { budgetsRouter } from './modules/budgets/routes';
 import { reportsRouter } from './modules/reports/routes';
 import { cardsRouter } from './modules/cards/routes';
+import { serveWeb, WEB_CSP } from './web';
 
 export interface AppDeps {
   checkDb: DbCheck;
@@ -27,9 +29,11 @@ export interface AppDeps {
   logLevel?: string;
   /** Omit to build an app with only the health endpoint (unit tests). */
   auth?: AuthConfig & { cookieSecure: boolean; rateLimitPerMin: number };
+  /** Folder with the built web app to serve on the same origin (production single-service deploy). */
+  webDir?: string;
 }
 
-export function createApp({ checkDb, corsOrigins, logLevel = 'info', auth }: AppDeps): Express {
+export function createApp({ checkDb, corsOrigins, logLevel = 'info', auth, webDir }: AppDeps): Express {
   const app = express();
   const logger = pino({
     level: logLevel,
@@ -38,7 +42,8 @@ export function createApp({ checkDb, corsOrigins, logLevel = 'info', auth }: App
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render/Railway terminate TLS at a proxy
-  app.use(helmet());
+  app.use(helmet({ contentSecurityPolicy: WEB_CSP }));
+  app.use(compression());
   app.use(cors({ origin: corsOrigins, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
@@ -63,6 +68,7 @@ export function createApp({ checkDb, corsOrigins, logLevel = 'info', auth }: App
     api.use(cardsRouter(auth.jwtSecret));
   }
   app.use('/api/v1', api);
+  if (webDir) serveWeb(app, webDir);
 
   app.use(notFound);
   app.use(errorHandler);
